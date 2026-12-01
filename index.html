@@ -43,6 +43,30 @@
     </div>
 </div>
 
+<!-- ÜRÜN DÜZENLEME MODALI -->
+<div id="editProductModal" class="fixed inset-0 z-[99995] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[92vh] overflow-y-auto shadow-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-extrabold text-white"><i class="fa-solid fa-pen text-sky-400"></i> Ürünü Düzenle</h3>
+            <button type="button" onclick="closeEditProduct()" class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="space-y-3">
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Adı *</label><input type="text" id="editName" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış Fiyatı (₺) *</label><input type="number" id="editPrice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-sky-500"></div>
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Stok Adedi</label><input type="number" id="editStock" min="0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+            </div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Etiketler</label><input type="text" id="editTags" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Açıklama</label><textarea id="editDesc" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></textarea></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+            <button type="button" onclick="closeEditProduct()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs py-3 rounded-xl transition">Vazgeç</button>
+            <button type="button" onclick="saveEditProduct()" class="bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs py-3 rounded-xl transition">Kaydet</button>
+        </div>
+    </div>
+</div>
+
 <!-- MÜŞTERİ GEÇMİŞİ MODALI -->
 <div id="customerModal" class="fixed inset-0 z-[99990] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[88vh] overflow-y-auto shadow-2xl relative p-5">
