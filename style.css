@@ -24,3 +24,9 @@ body {
     background: #334155;
     border-radius: 9999px;
 }
+
+/* Yatay kaymayı engelle (mobil) */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
