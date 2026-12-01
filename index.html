@@ -79,6 +79,7 @@
             <button type="button" class="nav-btn admin-only text-slate-300 hover:text-white px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2" data-tab="tabFinans"><i class="fa-solid fa-chart-line"></i> Finans</button>
             <button type="button" class="nav-btn admin-only text-slate-300 hover:text-white px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2" data-tab="tabAyarlar"><i class="fa-solid fa-gear"></i> Ayarlar</button>
         </nav>
+        <button type="button" onclick="firebaseLogout()" class="flex text-xs text-slate-400 hover:text-rose-400 px-3 py-2 rounded-lg transition items-center gap-2"><i class="fa-solid fa-right-from-bracket"></i> Çıkış</button>
     </div>
 </header>
 
@@ -111,12 +112,12 @@
 
     <!-- SEKME: VİTRİN -->
     <section id="tabVitrin" class="tab-section space-y-4">
-        <div class="glass-card rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
             <div class="relative flex-1">
-                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="vitrinSearchInput" placeholder="Katalogda ürün veya etiket ara..." class="w-full bg-slate-900/90 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i>
+                <input type="text" id="vitrinSearchInput" placeholder="Ara..." class="w-full bg-slate-900/70 border border-slate-800 rounded-full pl-8 pr-4 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
             </div>
-            <select id="vitrinCategoryFilter" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <select id="vitrinCategoryFilter" class="bg-slate-900/70 border border-slate-800 rounded-full px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                 <option value="Tümü">Tüm Kategoriler</option>
                 <option value="Hediyelik">Hediyelik</option>
                 <option value="Biblo/Figür">Biblo/Figür</option>
