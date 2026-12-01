@@ -85,10 +85,14 @@
             </div>
 
             <div class="space-y-2 pt-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="custName" placeholder="Ad Soyad" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    <input id="custPhone" placeholder="Telefon" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                </div>
                 <button onclick="checkoutWhatsApp()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30">
-                    <i class="fa-brands fa-whatsapp text-lg"></i> WhatsApp ile Sipariş Ver
+                    <i class="fa-solid fa-paper-plane text-sm"></i> Sipariş Talebi Gönder
                 </button>
-                <p class="text-[11px] text-slate-400 text-center">Sepetinizdeki ürünler sipariş metni olarak WhatsApp üzerinden gönderilecektir.</p>
+                <p class="text-[11px] text-slate-400 text-center">Talebiniz mağazaya iletilecek, en kısa sürede sizinle iletişime geçilecektir.</p>
             </div>
         </div>
     </div>
@@ -260,27 +264,37 @@
             modal.classList.toggle('hidden');
         }
 
-        function checkoutWhatsApp() {
-            if (cart.length === 0) {
-                showToast("Sepetiniz boş!");
-                return;
+        async function checkoutWhatsApp() {
+            if (cart.length === 0) { showToast("Sepetiniz boş!"); return; }
+            const custName = (document.getElementById('custName')?.value || '').trim();
+            const custPhone = (document.getElementById('custPhone')?.value || '').trim();
+            const items = cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty }));
+            const total = items.reduce((a, i) => a + i.price * i.qty, 0);
+            try {
+                await db.collection('siparis_talepleri').add({
+                    items, total,
+                    customerName: custName,
+                    customerPhone: custPhone,
+                    createdAt: new Date().toISOString(),
+                    status: 'Yeni'
+                });
+                const ayar = await db.collection('guven3d_ayarlar').doc('genel').get();
+                if (ayar.exists && ayar.data().whatsappBildirim) {
+                    let message = "Merhaba, Azenia Vitrin'den aşağıdaki ürünleri sipariş vermek istiyorum:\n\n";
+                    items.forEach((item, index) => {
+                        message += `${index + 1}. ${item.name} - ${item.qty} Adet (₺${item.price * item.qty})\n`;
+                    });
+                    message += `\n*Toplam Tutar: ₺${total}*`;
+                    const WA_NUMBER = "905000000000"; // Gerçek numaranızla değiştirin (905XXXXXXXXX)
+                    window.open(`https://wa.me/${WA_NUMBER}?text=` + encodeURIComponent(message), '_blank');
+                }
+                cart = [];
+                updateCartUI();
+                toggleCartModal();
+                showToast("Talebiniz alındı, en kısa sürede dönüş yapılacak!");
+            } catch (e) {
+                showToast("Talep gönderilemedi, lütfen tekrar deneyin.");
             }
-
-            let message = "Merhaba, Azenia Vitrin'den aşağıdaki ürünleri sipariş vermek istiyorum:\n\n";
-            let total = 0;
-
-            cart.forEach((item, index) => {
-                const sub = item.price * item.qty;
-                total += sub;
-                message += `${index + 1}. ${item.name} - ${item.qty} Adet (₺${sub})\n`;
-            });
-
-            message += `\n*Toplam Tutar: ₺${total}*`;
-
-            // Kendi WhatsApp numaranı buraya yazabilirsin (Örn: 905XXXXXXXXX)
-            const phone = "905000000000"; 
-            const url = `https://wa.me/${phone}?text=` + encodeURIComponent(message);
-            window.open(url, '_blank');
         }
 
         document.getElementById('vitrinSearch').addEventListener('input', renderPublicVitrin);
