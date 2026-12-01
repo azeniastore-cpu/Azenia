@@ -152,31 +152,27 @@ function vitrinSil(id) {
 
 // VERİTABANI BAĞLANTISI
 function initApp() {
-    let vitrinSynced = false;
-    db.collection('guven3d_urunler').onSnapshot(snap => {
-        catalog = [];
-        snap.forEach(d => catalog.push({ id: d.id, ...d.data() }));
-        renderVitrin();
-        updateDashboardStats();
 
-        // Yalnızca giriş yapmış kullanıcı vitrin kopyasını yazabilir
-        if (firebase.auth().currentUser) {
-            if (!vitrinSynced) {
-                // Oturum açılınca tüm ürünleri bir kez vitrine eşitle
-                catalog.forEach(p => vitrinYaz(p));
-                vitrinSynced = true;
-            } else {
-                // Sonrasında yalnızca değişen ürünleri eşitle
-                snap.docChanges().forEach(ch => {
-                    if (ch.type === 'removed') vitrinSil(ch.doc.id);
-                    else vitrinYaz({ id: ch.doc.id, ...ch.doc.data() });
-                });
-            }
-        }
-    });
 
     firebase.auth().onAuthStateChanged(user => {
         if (user) {
+            let vitrinSynced = false;
+            db.collection('guven3d_urunler').onSnapshot(snap => {
+                catalog = [];
+                snap.forEach(d => catalog.push({ id: d.id, ...d.data() }));
+                renderVitrin();
+                updateDashboardStats();
+
+                if (!vitrinSynced) {
+                    catalog.forEach(p => vitrinYaz(p));
+                    vitrinSynced = true;
+                } else {
+                    snap.docChanges().forEach(ch => {
+                        if (ch.type === 'removed') vitrinSil(ch.doc.id);
+                        else vitrinYaz({ id: ch.doc.id, ...ch.doc.data() });
+                    });
+                }
+            });
             db.collection('guven3d_siparisler').orderBy('date', 'desc').onSnapshot(snap => {
                 orders = [];
                 snap.forEach(d => orders.push({ id: d.id, ...d.data() }));
