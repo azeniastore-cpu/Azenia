@@ -85,6 +85,42 @@ async function createStaffUser() {
 }
 
 // ÇOKLU FOTOĞRAF YÜKLEME VE TAM EKRAN BÜYÜTME
+// Yüklemeden önce fotoğrafı küçültüp sıkıştırır (hedef: 100 KB altı)
+async function compressImage(file, maxSide = 1200, targetBytes = 100 * 1024) {
+    if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+    let img;
+    try {
+        img = await createImageBitmap(file);
+    } catch (e) {
+        return file;
+    }
+    if (file.size <= targetBytes && Math.max(img.width, img.height) <= maxSide) return file;
+
+    const outName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+    let side = maxSide;
+    let last = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const scale = Math.min(1, side / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        for (let q = 0.85; q >= 0.5; q -= 0.1) {
+            const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', q));
+            if (!blob) continue;
+            last = blob;
+            if (blob.size <= targetBytes) return new File([blob], outName, { type: 'image/jpeg' });
+        }
+        side = Math.round(side * 0.8);
+    }
+    return last ? new File([last], outName, { type: 'image/jpeg' }) : file;
+}
+
 async function handleImageUpload(event) {
     const files = event.target.files;
     if (!files || !files.length) return;
@@ -93,7 +129,7 @@ async function handleImageUpload(event) {
 
     for (let i = 0; i < files.length; i++) {
         const fd = new FormData();
-        fd.append("image", files[i]);
+        fd.append("image", await compressImage(files[i]));
         const tempDiv = document.createElement('div');
         tempDiv.className = "w-16 h-16 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center relative";
         tempDiv.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-indigo-400"></i>';
@@ -266,13 +302,22 @@ function renderReqConsumablesRows() {
     calculateCurrentRecipeCost();
 }
 
+function unitCostFor(reqMats, reqCons, time, batch) {
+    let cost = 0;
+    (reqMats || []).forEach(r => { const m = materials.find(x => x.id === r.id); if (m) cost += (Number(r.weight) || 0) * (Number(m.price) / 1000); });
+    (reqCons || []).forEach(r => { const c = consumables.find(x => x.id === r.id); if (c) cost += (Number(r.qty) || 0) * Number(c.unitPrice || 0); });
+    cost += (Number(time) || 0) * settings.hourlyRate;
+    return Number((cost / Math.max(1, Number(batch) || 1)).toFixed(4));
+}
+
 function calculateCurrentRecipeCost() {
     let cost = 0;
     tempReqMaterials.forEach(i => { const m = materials.find(x => x.id === i.id); if (m) cost += (Number(i.weight)||0) * (Number(m.price)/1000); });
     tempReqConsumables.forEach(i => { const c = consumables.find(x => x.id === i.id); if (c) cost += (Number(i.qty)||0) * Number(c.unitPrice||0); });
     const h = parseFloat(document.getElementById('prodPrintTime')?.value || 0);
     const m = parseFloat(document.getElementById('prodPrintTimeMin')?.value || 0);
-    const total = cost + ((h + (m / 60)) * settings.hourlyRate);
+    const batch = Math.max(1, parseInt(document.getElementById('prodBatchQty')?.value, 10) || 1);
+    const total = (cost + ((h + (m / 60)) * settings.hourlyRate)) / batch;
     if (document.getElementById('calculatedCostDisplay')) document.getElementById('calculatedCostDisplay').textContent = `₺${total.toFixed(2)}`;
     return Number(total.toFixed(4));
 }
@@ -299,6 +344,7 @@ async function saveCatalogProduct() {
         reqMaterials: tempReqMaterials.filter(i => i.id && Number(i.weight) > 0),
         reqConsumables: tempReqConsumables.filter(i => i.id && Number(i.qty) > 0),
         costProfile: calculateCurrentRecipeCost(),
+        batchQty: Math.max(1, parseInt(document.getElementById('prodBatchQty')?.value, 10) || 1),
         modelLink: document.getElementById('prodModelLink')?.value.trim() || "",
         dateAdded: new Date().toISOString()
     });
@@ -400,7 +446,7 @@ function openProductModal(id) {
         adminHtml = `
             <div class="mt-4 p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                 <div class="flex justify-between items-center border-b border-slate-800 pb-2 text-xs">
-                    <span class="text-slate-400">Birim Maliyet: <strong class="text-amber-400">₺${Number(p.costProfile || 0).toFixed(2)}</strong></span>
+                    <span class="text-slate-400">Birim Maliyet: <strong class="text-amber-400">₺${Number(p.costProfile || 0).toFixed(2)}</strong>${p.batchQty > 1 ? ` <span class="text-[10px] text-slate-500">(${p.batchQty} adetlik basım)</span>` : ''}</span>
                     <span class="font-extrabold text-sky-400">Net Kâr: +₺${profit.toFixed(2)}</span>
                 </div>
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
@@ -488,11 +534,12 @@ async function orderFromModal(prodId) {
 async function produceProductUnit(prodId) {
     const p = catalog.find(x => x.id === prodId);
     if (!p) return;
-    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (!m || m.stock < r.weight) return showToast(`${m ? m.name : 'Filament'} stoğu yetersiz!`, "error"); }
-    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (!c || c.stock < r.qty) return showToast(`${c ? c.name : 'Malzeme'} stoğu yetersiz!`, "error"); }
+    const b = Math.max(1, Number(p.batchQty) || 1);
+    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (!m || m.stock < r.weight / b) return showToast(`${m ? m.name : 'Filament'} stoğu yetersiz!`, "error"); }
+    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (!c || c.stock < r.qty / b) return showToast(`${c ? c.name : 'Malzeme'} stoğu yetersiz!`, "error"); }
 
-    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (m) await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight }); }
-    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (c) await db.collection('guven3d_sarf').doc(c.id).update({ stock: c.stock - r.qty }); }
+    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (m) await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight / b }); }
+    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (c) await db.collection('guven3d_sarf').doc(c.id).update({ stock: c.stock - r.qty / b }); }
     await db.collection('guven3d_urunler').doc(p.id).update({ stockCount: (p.stockCount || 0) + 1 });
     showToast("Üretildi ve stoklardan düşüldü!");
 }
@@ -732,6 +779,7 @@ function openEditProduct(id) {
     document.getElementById('editStock').value = p.stockCount ?? 0;
     document.getElementById('editTags').value = p.tags || '';
     document.getElementById('editDesc').value = p.description || '';
+    document.getElementById('editBatch').value = p.batchQty || 1;
     renderEditImages();
     document.getElementById('editProductModal').classList.remove('hidden');
 }
@@ -767,7 +815,7 @@ async function handleEditImageUpload(event) {
     showToast("Görseller yükleniyor...", "info");
     for (const f of files) {
         const fd = new FormData();
-        fd.append("image", f);
+        fd.append("image", await compressImage(f));
         try {
             const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, { method: "POST", body: fd });
             const data = await res.json();
@@ -801,6 +849,8 @@ async function saveEditProduct() {
     const price = parseFloat(document.getElementById('editPrice').value);
     if (!name || isNaN(price)) return showToast("Ürün adı ve fiyat zorunlu!", "error");
     const stock = Math.max(0, parseInt(document.getElementById('editStock').value, 10) || 0);
+    const editBatch = Math.max(1, parseInt(document.getElementById('editBatch').value, 10) || 1);
+    const cur = catalog.find(x => x.id === editingProductId) || {};
 
     await db.collection('guven3d_urunler').doc(editingProductId).update({
         name,
@@ -809,6 +859,8 @@ async function saveEditProduct() {
         stockCount: stock,
         tags: document.getElementById('editTags').value.trim(),
         description: document.getElementById('editDesc').value.trim(),
+        batchQty: editBatch,
+        costProfile: unitCostFor(cur.reqMaterials, cur.reqConsumables, cur.time, editBatch),
         images: editImages,
         image: editImages[0] || "",
         imageDeleteList: editImages.filter(u => editDeleteMap[u]).map(u => ({ url: u, del: editDeleteMap[u] })),
@@ -999,6 +1051,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('addReqConsumableRowBtn')?.addEventListener('click', () => { if (consumables.length) { tempReqConsumables.push({ id: consumables[0].id, qty: 1 }); renderReqConsumablesRows(); } });
 
     document.getElementById('prodPrintTime')?.addEventListener('input', calculateCurrentRecipeCost);
+    document.getElementById('prodBatchQty')?.addEventListener('input', calculateCurrentRecipeCost);
     document.getElementById('prodPrintTimeMin')?.addEventListener('input', calculateCurrentRecipeCost);
     document.getElementById('calcPrice2xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * 2); });
     document.getElementById('calcPrice3xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * 3); });
