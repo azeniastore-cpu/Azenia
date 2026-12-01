@@ -65,6 +65,7 @@
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış Fiyatı (₺) *</label><input type="number" id="editPrice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-sky-500"></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Stok Adedi</label><input type="number" id="editStock" min="0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             </div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label><input type="number" id="editBatch" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Etiketler</label><input type="text" id="editTags" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Açıklama</label><textarea id="editDesc" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></textarea></div>
@@ -201,6 +202,11 @@
                         <div>
                             <div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-slate-300">2. Kullanılacak Sarf Malzemeler</span><button type="button" id="addReqConsumableRowBtn" class="text-[10px] bg-sky-500/20 text-sky-300 px-2 py-1.5 rounded-lg">+ Malzeme Ekle</button></div>
                             <div id="reqConsumablesList" class="space-y-2"></div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label>
+                            <input type="number" id="prodBatchQty" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                            <p class="text-[10px] text-slate-500 mt-1">Gramaj, sarf ve süre bu adetin toplamı olarak girilir. Birim maliyet otomatik bölünür.</p>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-800">
                             <div>
