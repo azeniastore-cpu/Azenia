@@ -13,6 +13,7 @@ const secondaryApp = firebase.apps.find(a => a.name === "SecondaryApp") || fireb
 
 const IMGBB_API_KEY = "1253e9e957c643387706e78783b80d42";
 let currentUploadedImages = [];
+let pendingDeleteMap = {}; // görsel URL -> ImgBB silme bağlantısı
 let catalog = [], orders = [], materials = [], consumables = [], customers = [];
 let settings = { hourlyRate: 5 };
 let tempReqMaterials = [], tempReqConsumables = [];
@@ -104,6 +105,7 @@ async function handleImageUpload(event) {
             if (data && data.success) {
                 const url = data.data.url;
                 currentUploadedImages.push(url);
+                pendingDeleteMap[url] = data.data.delete_url || "";
                 tempDiv.innerHTML = `<img src="${url}" class="w-full h-full object-cover rounded-xl"><button type="button" onclick="removeUploadedImage('${url}', this)" class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-600 text-white rounded-full text-[10px] flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>`;
             } else tempDiv.remove();
         } catch (e) { tempDiv.remove(); }
@@ -113,6 +115,8 @@ async function handleImageUpload(event) {
 
 function removeUploadedImage(url, btn) {
     currentUploadedImages = currentUploadedImages.filter(i => i !== url);
+    deleteRemoteImage(pendingDeleteMap[url]);
+    delete pendingDeleteMap[url];
     btn.parentElement.remove();
 }
 
@@ -275,6 +279,7 @@ async function saveCatalogProduct() {
         time: h + (m / 60),
         images: currentUploadedImages.length ? [...currentUploadedImages] : [],
         image: currentUploadedImages[0] || "",
+        imageDeletes: currentUploadedImages.map(u => pendingDeleteMap[u]).filter(Boolean),
         reqMaterials: tempReqMaterials.filter(i => i.id && Number(i.weight) > 0),
         reqConsumables: tempReqConsumables.filter(i => i.id && Number(i.qty) > 0),
         costProfile: calculateCurrentRecipeCost(),
@@ -285,6 +290,7 @@ async function saveCatalogProduct() {
     showToast("Ürün kaydedildi!");
     currentUploadedImages = [];
     document.getElementById('imgPreviewContainer').innerHTML = '';
+    pendingDeleteMap = {};
     document.getElementById('prodName').value = '';
     document.getElementById('prodDesc').value = '';
     document.getElementById('prodFinalPrice').value = '';
@@ -384,7 +390,7 @@ function openProductModal(id) {
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button onclick="produceProductUnit('${p.id}'); closeProductModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl"><i class="fa-solid fa-industry"></i> +1 Üret (Stoktan Düş)</button>
-                    <button onclick="editCatalogProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
+                    <button onclick="openEditProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
                     <button onclick="deleteCatalogProduct('${p.id}'); closeProductModal()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-trash"></i> Ürünü Sil</button>
                     ${p.modelLink ? `<a href="${p.modelLink}" target="_blank" class="col-span-2 bg-slate-800 text-center text-sky-300 font-bold text-xs py-2 rounded-xl"><i class="fa-solid fa-link"></i> Model Kaynak Linkini Aç</a>` : ''}
                 </div>
@@ -683,23 +689,48 @@ function renderConsumables() {
         </div>`).join('');
 }
 
-async function editCatalogProduct(id) {
+let editingProductId = null;
+
+function openEditProduct(id) {
     const p = catalog.find(x => x.id === id);
     if (!p) return;
-    const priceInput = prompt("Yeni satış fiyatı (₺):", p.sellPrice ?? 0);
-    if (priceInput === null) return;
-    const newPrice = parseFloat(priceInput);
-    if (isNaN(newPrice)) return showToast("Geçersiz fiyat!", "error");
-    const descInput = prompt("Yeni açıklama:", p.description || "");
-    if (descInput === null) return;
-    const stockInput = prompt("Stok adedi:", p.stockCount ?? 0);
-    if (stockInput === null) return;
-    await db.collection('guven3d_urunler').doc(id).update({
-        sellPrice: newPrice,
-        description: descInput.trim(),
-        stockCount: Math.max(0, parseInt(stockInput, 10) || 0)
+    editingProductId = id;
+    document.getElementById('editName').value = p.name || '';
+    document.getElementById('editCategory').value = p.category || 'Hediyelik';
+    document.getElementById('editPrice').value = p.sellPrice ?? 0;
+    document.getElementById('editStock').value = p.stockCount ?? 0;
+    document.getElementById('editTags').value = p.tags || '';
+    document.getElementById('editDesc').value = p.description || '';
+    document.getElementById('editProductModal').classList.remove('hidden');
+}
+
+function closeEditProduct() {
+    editingProductId = null;
+    document.getElementById('editProductModal')?.classList.add('hidden');
+}
+
+async function saveEditProduct() {
+    if (!editingProductId) return;
+    const name = document.getElementById('editName').value.trim();
+    const price = parseFloat(document.getElementById('editPrice').value);
+    if (!name || isNaN(price)) return showToast("Ürün adı ve fiyat zorunlu!", "error");
+    const stock = Math.max(0, parseInt(document.getElementById('editStock').value, 10) || 0);
+    await db.collection('guven3d_urunler').doc(editingProductId).update({
+        name,
+        category: document.getElementById('editCategory').value,
+        sellPrice: price,
+        stockCount: stock,
+        tags: document.getElementById('editTags').value.trim(),
+        description: document.getElementById('editDesc').value.trim()
     });
     showToast("Ürün güncellendi!");
+    closeEditProduct();
+}
+
+// ImgBB'deki görseli silme bağlantısı üzerinden kaldırır (yanıt okunmaz)
+function deleteRemoteImage(deleteUrl) {
+    if (!deleteUrl) return;
+    fetch(deleteUrl, { mode: 'no-cors' }).catch(() => {});
 }
 
 async function handleJsonImport(event) {
@@ -730,7 +761,13 @@ async function handleJsonImport(event) {
     event.target.value = "";
 }
 
-async function deleteCatalogProduct(id) { if (confirm("Ürünü silmek istiyor musunuz?")) await db.collection('guven3d_urunler').doc(id).delete(); }
+async function deleteCatalogProduct(id) {
+    if (!confirm("Ürünü silmek istiyor musunuz? Görselleri de ImgBB'den silinecek.")) return;
+    const p = catalog.find(x => x.id === id);
+    if (p && Array.isArray(p.imageDeletes)) p.imageDeletes.forEach(deleteRemoteImage);
+    await db.collection('guven3d_urunler').doc(id).delete();
+    showToast("Ürün silindi!");
+}
 async function deleteOrder(id) { if (confirm("Siparişi silmek istiyor musunuz?")) await db.collection('guven3d_siparisler').doc(id).delete(); }
 async function deleteMaterial(id) { if (confirm("Filamenti silmek istiyor musunuz?")) await db.collection('guven3d_filamentler').doc(id).delete(); }
 async function deleteConsumable(id) { if (confirm("Malzemeyi silmek istiyor musunuz?")) await db.collection('guven3d_sarf').doc(id).delete(); }
