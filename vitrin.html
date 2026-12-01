@@ -124,7 +124,7 @@
 
         function loadPublicCatalog() {
             // onSnapshot (canlı dinleme) yerine get() (tek seferlik okuma) kullanıyoruz
-            db.collection('guven3d_urunler').get().then((snapshot) => {
+            db.collection('guven3d_vitrin').get().then((snapshot) => {
                 publicCatalog = [];
                 snapshot.forEach((doc) => {
                     publicCatalog.push({ id: doc.id, ...doc.data() });
