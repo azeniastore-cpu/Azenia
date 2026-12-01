@@ -227,11 +227,11 @@ function renderReqMaterialRows() {
     if (!c) return;
     c.innerHTML = tempReqMaterials.map((r, i) => `
         <div class="flex items-center gap-2">
-            <select class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqMaterials[${i}].id=this.value; calculateCurrentRecipeCost()">
+            <select class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqMaterials[${i}].id=this.value; calculateCurrentRecipeCost()">
                 ${materials.map(m => `<option value="${m.id}" ${m.id === r.id ? 'selected' : ''}>${m.name} (${m.stock}g)</option>`).join('')}
             </select>
-            <input type="number" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.weight}" oninput="tempReqMaterials[${i}].weight=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
-            <button type="button" onclick="tempReqMaterials.splice(${i},1); renderReqMaterialRows()" class="bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
+            <input type="number" class="w-20 shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.weight}" oninput="tempReqMaterials[${i}].weight=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
+            <button type="button" onclick="tempReqMaterials.splice(${i},1); renderReqMaterialRows()" class="shrink-0 bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
         </div>`).join('');
     calculateCurrentRecipeCost();
 }
@@ -241,11 +241,11 @@ function renderReqConsumablesRows() {
     if (!c) return;
     c.innerHTML = tempReqConsumables.map((r, i) => `
         <div class="flex items-center gap-2">
-            <select class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqConsumables[${i}].id=this.value; calculateCurrentRecipeCost()">
+            <select class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqConsumables[${i}].id=this.value; calculateCurrentRecipeCost()">
                 ${consumables.map(m => `<option value="${m.id}" ${m.id === r.id ? 'selected' : ''}>${m.name} (₺${Number(m.unitPrice||0).toFixed(2)})</option>`).join('')}
             </select>
-            <input type="number" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.qty}" oninput="tempReqConsumables[${i}].qty=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
-            <button type="button" onclick="tempReqConsumables.splice(${i},1); renderReqConsumablesRows()" class="bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
+            <input type="number" class="w-20 shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.qty}" oninput="tempReqConsumables[${i}].qty=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
+            <button type="button" onclick="tempReqConsumables.splice(${i},1); renderReqConsumablesRows()" class="shrink-0 bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
         </div>`).join('');
     calculateCurrentRecipeCost();
 }
