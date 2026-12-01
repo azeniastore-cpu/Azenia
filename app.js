@@ -11,7 +11,7 @@ if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const secondaryApp = firebase.apps.find(a => a.name === "SecondaryApp") || firebase.initializeApp(firebaseConfig, "SecondaryApp");
 
-const IMGBB_API_KEY = "794223bd269bc70ed757a5af6b695c94";
+const IMGBB_API_KEY = "1253e9e957c643387706e78783b80d42";
 let currentUploadedImages = [];
 let catalog = [], orders = [], materials = [], consumables = [], customers = [];
 let settings = { hourlyRate: 5 };
