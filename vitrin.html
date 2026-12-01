@@ -43,12 +43,12 @@
     <main class="max-w-6xl mx-auto px-4 pt-6 space-y-6">
         
         <!-- ARAMA VE FİLTRE -->
-        <div class="glass-card rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div class="relative w-full sm:flex-1">
-                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="vitrinSearch" placeholder="Model veya kategori ara..." class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+        <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i>
+                <input type="text" id="vitrinSearch" placeholder="Ara..." class="w-full bg-slate-900/70 border border-slate-800 rounded-full pl-8 pr-4 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
             </div>
-            <select id="vitrinCat" class="w-full sm:w-auto bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <select id="vitrinCat" class="bg-slate-900/70 border border-slate-800 rounded-full px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                 <option value="Tümü">Tüm Kategoriler</option>
                 <option value="Hediyelik">Hediyelik</option>
                 <option value="Biblo/Figür">Biblo/Figür</option>
@@ -157,8 +157,10 @@
             }
 
             grid.innerHTML = filtered.map(prod => {
-                const imgHtml = prod.image 
-                    ? `<img src="${prod.image}" class="w-full h-full object-cover">` 
+                const cover = (prod.images && prod.images.length) ? prod.images[0] : prod.image;
+                const inStock = Number(prod.stockCount || 0) > 0;
+                const imgHtml = cover 
+                    ? `<img src="${cover}" class="w-full h-full object-cover">` 
                     : `<div class="w-full h-full flex items-center justify-center bg-slate-900 text-slate-600"><i class="fa-solid fa-cube text-4xl"></i></div>`;
 
                 return `
@@ -166,6 +168,7 @@
                         <div>
                             <div class="relative h-52 bg-slate-950 overflow-hidden">
                                 ${imgHtml}
+                                <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[11px] font-bold ${inStock ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">${inStock ? 'Stokta' : 'Tükendi'}</span>
                                 <span class="absolute top-3 left-3 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-300 border border-indigo-500/30">
                                     ${prod.category || 'Genel'}
                                 </span>
@@ -186,8 +189,8 @@
                                 <div class="w-20 relative">
                                     <input type="number" id="qty_${prod.id}" value="1" min="1" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-center font-bold text-white focus:outline-none focus:border-indigo-500">
                                 </div>
-                                <button type="button" onclick="addToCart('${prod.id}', '${prod.name.replace(/'/g, "")}', ${Number(prod.sellPrice || 0)})" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20">
-                                    <i class="fa-solid fa-cart-plus"></i> Sepete Ekle
+                                <button type="button" ${inStock ? '' : 'disabled'} onclick="addToCart('${prod.id}')" class="flex-1 ${inStock ? 'bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/20' : 'bg-slate-700 text-slate-400 cursor-not-allowed'} text-white font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-2">
+                                    ${inStock ? '<i class="fa-solid fa-cart-plus"></i> Sepete Ekle' : 'Stokta Yok'}
                                 </button>
                             </div>
                         </div>
@@ -196,19 +199,20 @@
             }).join('');
         }
 
-        function addToCart(id, name, price) {
+        function addToCart(id) {
+            const prod = publicCatalog.find(p => p.id === id);
+            if (prod && Number(prod.stockCount || 0) <= 0) { showToast("Bu ürün şu an stokta yok."); return; }
+            if (!prod) return;
             const qtyInput = document.getElementById(`qty_${id}`);
-            const qty = parseInt(qtyInput ? qtyInput.value : 1, 10) || 1;
+            const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+            const price = Number(prod.sellPrice || 0);
 
             const existing = cart.find(item => item.id === id);
-            if (existing) {
-                existing.qty += qty;
-            } else {
-                cart.push({ id, name, price, qty });
-            }
+            if (existing) existing.qty += qty;
+            else cart.push({ id, name: prod.name, price, qty });
 
             updateCartUI();
-            showToast(`${name} (${qty} adet) sepete eklendi!`);
+            showToast(`${prod.name} (${qty} adet) sepete eklendi!`);
         }
 
         function updateCartUI() {
