@@ -167,6 +167,11 @@ function initApp() {
                 renderVitrin();
                 updateDashboardStats();
 
+                if (pendingEditId && catalog.some(x => x.id === pendingEditId)) {
+                    const pid = pendingEditId;
+                    pendingEditId = null;
+                    openEditProduct(pid);
+                }
                 if (!vitrinSynced) {
                     catalog.forEach(p => vitrinYaz(p));
                     vitrinSynced = true;
@@ -176,6 +181,16 @@ function initApp() {
                         else vitrinYaz({ id: ch.doc.id, ...ch.doc.data() });
                     });
                 }
+            });
+            db.collection('siparis_talepleri').where('status', '==', 'Yeni').onSnapshot(snap => {
+                talepler = [];
+                snap.forEach(d => talepler.push({ id: d.id, ...d.data() }));
+                renderTalepler();
+            });
+            db.collection('guven3d_ayarlar').doc('genel').onSnapshot(d => {
+                whatsappAktif = !!(d.exists && d.data().whatsappBildirim);
+                const t = document.getElementById('whatsappToggle');
+                if (t) t.checked = whatsappAktif;
             });
             db.collection('guven3d_siparisler').orderBy('date', 'desc').onSnapshot(snap => {
                 orders = [];
@@ -196,6 +211,7 @@ function initApp() {
                 consumables = [];
                 snap.forEach(d => consumables.push({ id: d.id, ...d.data() }));
                 renderConsumables();
+                updateDashboardStats();
                 renderReqConsumablesRows();
             });
             db.collection('guven3d_musteriler').onSnapshot(snap => {
@@ -390,6 +406,7 @@ function openProductModal(id) {
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button onclick="produceProductUnit('${p.id}'); closeProductModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl"><i class="fa-solid fa-industry"></i> +1 Üret (Stoktan Düş)</button>
+                    <button onclick="duplicateProduct('${p.id}')" class="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-copy"></i> Çoğalt</button>
                     <button onclick="openEditProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
                     <button onclick="deleteCatalogProduct('${p.id}'); closeProductModal()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-trash"></i> Ürünü Sil</button>
                     ${p.modelLink ? `<a href="${p.modelLink}" target="_blank" class="col-span-2 bg-slate-800 text-center text-sky-300 font-bold text-xs py-2 rounded-xl"><i class="fa-solid fa-link"></i> Model Kaynak Linkini Aç</a>` : ''}
@@ -811,32 +828,117 @@ function deleteRemoteImage(deleteUrl) {
     fetch(deleteUrl, { mode: 'no-cors' }).catch(() => {});
 }
 
-async function handleJsonImport(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    if (!confirm("Dosyadaki kayıtlar veritabanına yazılacak (aynı ID'li kayıtlar güncellenir). Devam edilsin mi?")) {
-        event.target.value = "";
+let talepler = [];
+let pendingEditId = null;
+let whatsappAktif = false;
+
+function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderStockWarnings() {
+    const el = document.getElementById('stockWarnings');
+    if (!el) return;
+    if (!isAdmin) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+    const items = [];
+    materials.filter(m => Number(m.stock) < 100).forEach(m => items.push(`${esc(m.name)}: ${Number(m.stock)}g kaldı`));
+    consumables.filter(c => Number(c.stock) <= 2).forEach(c => items.push(`${esc(c.name)}: ${Number(c.stock)} ${esc(c.unit)} kaldı`));
+    catalog.filter(p => Number(p.stockCount) === 0).forEach(p => items.push(`${esc(p.name)}: stokta yok`));
+    if (!items.length) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `
+        <div class="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-xs text-amber-200">
+            <div class="font-extrabold mb-1.5"><i class="fa-solid fa-triangle-exclamation"></i> Dikkat (${items.length})</div>
+            <ul class="space-y-0.5 list-disc pl-4">${items.map(i => `<li>${i}</li>`).join('')}</ul>
+        </div>`;
+}
+
+function renderTalepler() {
+    const c = document.getElementById('talepListContainer');
+    const badge = document.getElementById('badgeTalep');
+    if (badge) badge.textContent = talepler.length;
+    if (!c) return;
+    if (!talepler.length) {
+        c.innerHTML = `<div class="text-center py-3 text-xs text-slate-500">Yeni talep yok.</div>`;
         return;
     }
-    const allowed = ['guven3d_urunler', 'guven3d_siparisler', 'guven3d_filamentler', 'guven3d_sarf', 'guven3d_musteriler'];
-    try {
-        const data = JSON.parse(await file.text());
-        let count = 0;
-        for (const col of allowed) {
-            const items = data[col];
-            if (!Array.isArray(items)) continue;
-            for (const item of items) {
-                const { id, ...rest } = item;
-                if (id) await db.collection(col).doc(String(id)).set(rest, { merge: true });
-                else await db.collection(col).add(rest);
-                count++;
-            }
+    const sorted = [...talepler].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    c.innerHTML = sorted.map(t => {
+        const tarih = t.createdAt ? new Date(t.createdAt).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+        const satirlar = (t.items || []).map(i =>
+            `<div class="flex justify-between text-[11px] text-slate-300"><span>${Number(i.qty)}x ${esc(i.name)}</span><span>₺${Number(i.price) * Number(i.qty)}</span></div>`
+        ).join('');
+        return `
+        <div class="bg-slate-900/90 border border-amber-500/30 rounded-xl p-3.5 space-y-2">
+            <div class="flex justify-between items-center">
+                <span class="font-extrabold text-white text-sm">${esc(t.customerName || 'İsimsiz müşteri')}</span>
+                <span class="text-sm font-extrabold text-emerald-400">₺${Number(t.total || 0)}</span>
+            </div>
+            <div class="text-[11px] text-slate-400">${esc(t.customerPhone || 'Telefon yok')} • ${tarih}</div>
+            <div class="bg-slate-950 rounded-lg p-2 space-y-1">${satirlar}</div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="convertTalep('${t.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-lg transition"><i class="fa-solid fa-check"></i> Siparişe Dönüştür</button>
+                <button onclick="rejectTalep('${t.id}')" class="bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-xs py-2 rounded-lg transition"><i class="fa-solid fa-xmark"></i> Reddet</button>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function convertTalep(id) {
+    const t = talepler.find(x => x.id === id);
+    if (!t) return;
+    if (!confirm("Bu talep siparişlere eklensin mi?")) return;
+    const now = new Date();
+    const dateDisplay = `${now.getDate()} ${now.toLocaleString('tr-TR', { month: 'short' })} ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+    for (const item of (t.items || [])) {
+        const prod = catalog.find(p => p.id === item.id);
+        const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+        for (let i = 0; i < qty; i++) {
+            await db.collection('guven3d_siparisler').add({
+                date: now.toISOString(),
+                dateDisplay,
+                productId: item.id,
+                productName: item.name,
+                image: prod ? ((prod.images && prod.images.length) ? prod.images[0] : (prod.image || "")) : "",
+                customerId: "",
+                customerName: t.customerName || "Vitrin Müşterisi",
+                customerPhone: t.customerPhone || "",
+                platform: "Vitrin",
+                cost: prod ? Number(prod.costProfile || 0) : 0,
+                sellPrice: Number(item.price) || 0,
+                status: "Beklemede"
+            });
         }
-        showToast(`${count} kayıt içe aktarıldı!`);
-    } catch (e) {
-        showToast("JSON dosyası okunamadı!", "error");
     }
-    event.target.value = "";
+    await db.collection('siparis_talepleri').doc(id).update({ status: "Siparişe Dönüştü" });
+    showToast("Talep siparişlere eklendi!");
+}
+
+async function rejectTalep(id) {
+    if (!confirm("Talep reddedilsin mi?")) return;
+    await db.collection('siparis_talepleri').doc(id).update({ status: "Reddedildi" });
+    showToast("Talep reddedildi.");
+}
+
+async function saveWhatsappSetting(v) {
+    await db.collection('guven3d_ayarlar').doc('genel').set({ whatsappBildirim: !!v }, { merge: true });
+    showToast(v ? "WhatsApp yönlendirmesi açıldı" : "WhatsApp yönlendirmesi kapatıldı");
+}
+
+async function duplicateProduct(id) {
+    const p = catalog.find(x => x.id === id);
+    if (!p) return;
+    const copy = { ...p };
+    delete copy.id;
+    delete copy.imageDeleteList;
+    delete copy.imageDeletes;
+    copy.name = `${p.name} (kopya)`;
+    copy.stockCount = 0;
+    copy.dateAdded = new Date().toISOString();
+    const ref = await db.collection('guven3d_urunler').add(copy);
+    pendingEditId = ref.id;
+    closeProductModal();
+    showToast("Kopya oluşturuldu, düzenleme açılıyor...");
 }
 
 async function deleteCatalogProduct(id) {
@@ -861,6 +963,7 @@ async function manualStock(col, id, name, unit) {
 }
 
 function updateDashboardStats() {
+    renderStockWarnings();
     if (!isAdmin) return;
     if (document.getElementById('statTotalProducts')) document.getElementById('statTotalProducts').textContent = catalog.length;
     if (document.getElementById('statTotalStockUnits')) document.getElementById('statTotalStockUnits').textContent = catalog.reduce((a, p) => a + (Number(p.stockCount) || 0), 0);
@@ -890,7 +993,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     document.getElementById('prodImageInput')?.addEventListener('change', handleImageUpload);
-    document.getElementById('importJsonInput')?.addEventListener('change', handleJsonImport);
     document.getElementById('editImgInput')?.addEventListener('change', handleEditImageUpload);
     document.getElementById('saveCatalogProductBtn')?.addEventListener('click', saveCatalogProduct);
     document.getElementById('addReqMaterialRowBtn')?.addEventListener('click', () => { if (materials.length) { tempReqMaterials.push({ id: materials[0].id, weight: 20 }); renderReqMaterialRows(); } });
