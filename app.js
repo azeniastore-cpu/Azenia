@@ -38,6 +38,16 @@ function firebaseLogin() {
         });
 }
 
+function firebaseLogout() {
+    firebase.auth().signOut().then(() => {
+        sessionStorage.removeItem("azenia_logged_user");
+        isAdmin = false;
+        document.getElementById("loginPass").value = "";
+        document.getElementById("adminLoginScreen").style.display = "flex";
+        document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+    });
+}
+
 function yetkileriUygula(username) {
     isAdmin = username.includes("admin");
     document.querySelectorAll('.admin-only').forEach(el => {
@@ -338,6 +348,7 @@ function openProductModal(id) {
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button onclick="produceProductUnit('${p.id}'); closeProductModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl"><i class="fa-solid fa-industry"></i> +1 Üret (Stoktan Düş)</button>
+                    <button onclick="editCatalogProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
                     <button onclick="deleteCatalogProduct('${p.id}'); closeProductModal()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-trash"></i> Ürünü Sil</button>
                     ${p.modelLink ? `<a href="${p.modelLink}" target="_blank" class="col-span-2 bg-slate-800 text-center text-sky-300 font-bold text-xs py-2 rounded-xl"><i class="fa-solid fa-link"></i> Model Kaynak Linkini Aç</a>` : ''}
                 </div>
@@ -446,11 +457,16 @@ async function updateOrderStatus(orderId, newStatus) {
     const ord = orders.find(o => o.id === orderId);
     if (!ord) return;
 
-    // Sipariş Tamamlandı seçilirse ve ürün stokta varsa 1 adet ürün stoğundan düş
-    if (newStatus === "Tamamlandı" && ord.status !== "Tamamlandı" && ord.productId) {
-        const prod = catalog.find(p => p.id === ord.productId);
-        if (prod && Number(prod.stockCount) > 0) {
-            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: prod.stockCount - 1 });
+    const wasDone = ord.status === "Tamamlandı" || ord.status === "Ödendi";
+    const isDone = newStatus === "Tamamlandı";
+    const prod = ord.productId ? catalog.find(p => p.id === ord.productId) : null;
+
+    if (prod) {
+        const current = Number(prod.stockCount) || 0;
+        if (isDone && !wasDone && current > 0) {
+            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current - 1 });
+        } else if (!isDone && wasDone) {
+            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current + 1 });
         }
     }
 
@@ -631,6 +647,53 @@ function renderConsumables() {
         </div>`).join('');
 }
 
+async function editCatalogProduct(id) {
+    const p = catalog.find(x => x.id === id);
+    if (!p) return;
+    const priceInput = prompt("Yeni satış fiyatı (₺):", p.sellPrice ?? 0);
+    if (priceInput === null) return;
+    const newPrice = parseFloat(priceInput);
+    if (isNaN(newPrice)) return showToast("Geçersiz fiyat!", "error");
+    const descInput = prompt("Yeni açıklama:", p.description || "");
+    if (descInput === null) return;
+    const stockInput = prompt("Stok adedi:", p.stockCount ?? 0);
+    if (stockInput === null) return;
+    await db.collection('guven3d_urunler').doc(id).update({
+        sellPrice: newPrice,
+        description: descInput.trim(),
+        stockCount: Math.max(0, parseInt(stockInput, 10) || 0)
+    });
+    showToast("Ürün güncellendi!");
+}
+
+async function handleJsonImport(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!confirm("Dosyadaki kayıtlar veritabanına yazılacak (aynı ID'li kayıtlar güncellenir). Devam edilsin mi?")) {
+        event.target.value = "";
+        return;
+    }
+    const allowed = ['guven3d_urunler', 'guven3d_siparisler', 'guven3d_filamentler', 'guven3d_sarf', 'guven3d_musteriler'];
+    try {
+        const data = JSON.parse(await file.text());
+        let count = 0;
+        for (const col of allowed) {
+            const items = data[col];
+            if (!Array.isArray(items)) continue;
+            for (const item of items) {
+                const { id, ...rest } = item;
+                if (id) await db.collection(col).doc(String(id)).set(rest, { merge: true });
+                else await db.collection(col).add(rest);
+                count++;
+            }
+        }
+        showToast(`${count} kayıt içe aktarıldı!`);
+    } catch (e) {
+        showToast("JSON dosyası okunamadı!", "error");
+    }
+    event.target.value = "";
+}
+
 async function deleteCatalogProduct(id) { if (confirm("Ürünü silmek istiyor musunuz?")) await db.collection('guven3d_urunler').doc(id).delete(); }
 async function deleteOrder(id) { if (confirm("Siparişi silmek istiyor musunuz?")) await db.collection('guven3d_siparisler').doc(id).delete(); }
 async function deleteMaterial(id) { if (confirm("Filamenti silmek istiyor musunuz?")) await db.collection('guven3d_filamentler').doc(id).delete(); }
@@ -676,6 +739,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     document.getElementById('prodImageInput')?.addEventListener('change', handleImageUpload);
+    document.getElementById('importJsonInput')?.addEventListener('change', handleJsonImport);
     document.getElementById('saveCatalogProductBtn')?.addEventListener('click', saveCatalogProduct);
     document.getElementById('addReqMaterialRowBtn')?.addEventListener('click', () => { if (materials.length) { tempReqMaterials.push({ id: materials[0].id, weight: 20 }); renderReqMaterialRows(); } });
     document.getElementById('addReqConsumableRowBtn')?.addEventListener('click', () => { if (consumables.length) { tempReqConsumables.push({ id: consumables[0].id, qty: 1 }); renderReqConsumablesRows(); } });
