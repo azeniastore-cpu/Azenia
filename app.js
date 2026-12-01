@@ -126,13 +126,53 @@ function closeLightbox() {
     document.getElementById('lightboxModal').classList.add('hidden');
 }
 
+// VİTRİN SENKRONU: müşteri vitrini yalnızca güvenli alanları içeren ayrı koleksiyondan okur
+const VITRIN_COL = 'guven3d_vitrin';
+
+function vitrinPayload(p) {
+    return {
+        name: p.name || '',
+        description: p.description || '',
+        tags: p.tags || '',
+        category: p.category || '',
+        sellPrice: Number(p.sellPrice) || 0,
+        stockCount: Number(p.stockCount) || 0,
+        images: Array.isArray(p.images) ? p.images : [],
+        image: p.image || ''
+    };
+}
+
+function vitrinYaz(p) {
+    return db.collection(VITRIN_COL).doc(p.id).set(vitrinPayload(p)).catch(e => console.error('Vitrin yazılamadı:', e));
+}
+
+function vitrinSil(id) {
+    return db.collection(VITRIN_COL).doc(id).delete().catch(() => {});
+}
+
 // VERİTABANI BAĞLANTISI
 function initApp() {
+    let vitrinSynced = false;
     db.collection('guven3d_urunler').onSnapshot(snap => {
         catalog = [];
         snap.forEach(d => catalog.push({ id: d.id, ...d.data() }));
         renderVitrin();
         updateDashboardStats();
+
+        // Yalnızca giriş yapmış kullanıcı vitrin kopyasını yazabilir
+        if (firebase.auth().currentUser) {
+            if (!vitrinSynced) {
+                // Oturum açılınca tüm ürünleri bir kez vitrine eşitle
+                catalog.forEach(p => vitrinYaz(p));
+                vitrinSynced = true;
+            } else {
+                // Sonrasında yalnızca değişen ürünleri eşitle
+                snap.docChanges().forEach(ch => {
+                    if (ch.type === 'removed') vitrinSil(ch.doc.id);
+                    else vitrinYaz({ id: ch.doc.id, ...ch.doc.data() });
+                });
+            }
+        }
     });
 
     firebase.auth().onAuthStateChanged(user => {
