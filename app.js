@@ -991,6 +991,8 @@ function renderStockWarnings() {
     materials.filter(m => Number(m.stock) < 100).forEach(m => items.push(`${esc(m.name)}: ${Number(m.stock)}g kaldı`));
     consumables.filter(c => Number(c.stock) <= 2).forEach(c => items.push(`${esc(c.name)}: ${Number(c.stock)} ${esc(c.unit)} kaldı`));
     catalog.filter(p => Number(p.stockCount) === 0).forEach(p => items.push(`${esc(p.name)}: stokta yok`));
+    const broken = brokenRecipes().length;
+    if (broken) items.unshift(`<button onclick="openRecipeRepair()" class="underline font-bold text-rose-300">${broken} üründe eksik filament/sarf: reçeteyi onar</button>`);
     if (!items.length) { el.innerHTML = ''; el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     el.innerHTML = `
@@ -1185,6 +1187,68 @@ async function deleteFire(id) {
     showToast("Fire kaydı silindi, stok geri eklendi.");
 }
 
+function brokenRecipes() {
+    if (!materials.length) return [];
+    const out = [];
+    catalog.forEach(p => {
+        const mats = (p.reqMaterials || []).filter(r => !materials.some(m => m.id === r.id));
+        const cons = (p.reqConsumables || []).filter(r => !consumables.some(c => c.id === r.id));
+        if (mats.length || cons.length) out.push({ p, mats, cons });
+    });
+    return out;
+}
+
+function openRecipeRepair() {
+    document.getElementById('repairModal').classList.remove('hidden');
+    renderRepairContent();
+}
+
+function closeRecipeRepair() {
+    document.getElementById('repairModal')?.classList.add('hidden');
+}
+
+function renderRepairContent() {
+    const c = document.getElementById('repairContent');
+    if (!c) return;
+    const list = brokenRecipes();
+    if (!list.length) {
+        c.innerHTML = `<div class="text-center text-xs text-slate-400 py-4">Eksik reçete kalmadı.</div>`;
+        return;
+    }
+    const matOpts = `<option value="">Seçin</option>` + materials.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+    const conOpts = `<option value="">Seçin</option>` + consumables.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+    c.innerHTML = list.map(({ p, mats, cons }) => `
+        <div id="repair_${p.id}" class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="text-sm font-bold text-white">${esc(p.name)}</div>
+            ${mats.map(r => `
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="text-rose-300 shrink-0">${Number(r.weight)}g filament (silinmiş):</span>
+                    <select data-kind="mat" data-old="${r.id}" class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white">${matOpts}</select>
+                </div>`).join('')}
+            ${cons.map(r => `
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="text-sky-300 shrink-0">${Number(r.qty)} adet sarf (silinmiş):</span>
+                    <select data-kind="con" data-old="${r.id}" class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white">${conOpts}</select>
+                </div>`).join('')}
+            <button onclick="saveRecipeRepair('${p.id}')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-lg transition">Reçeteyi Kaydet</button>
+        </div>`).join('');
+}
+
+async function saveRecipeRepair(pid) {
+    const p = catalog.find(x => x.id === pid);
+    if (!p) return;
+    const box = document.getElementById('repair_' + pid);
+    const map = {};
+    box.querySelectorAll('select').forEach(s => { if (s.value) map[s.dataset.kind + '|' + s.dataset.old] = s.value; });
+    const newMats = (p.reqMaterials || []).map(r =>
+        materials.some(m => m.id === r.id) ? r : { id: map['mat|' + r.id] || r.id, weight: r.weight });
+    const newCons = (p.reqConsumables || []).map(r =>
+        consumables.some(c => c.id === r.id) ? r : { id: map['con|' + r.id] || r.id, qty: r.qty });
+    const costProfile = unitCostFor(newMats, newCons, p.time, p.batchQty || 1);
+    await db.collection('guven3d_urunler').doc(pid).update({ reqMaterials: newMats, reqConsumables: newCons, costProfile });
+    showToast("Reçete onarıldı!");
+}
+
 async function deleteCatalogProduct(id) {
     if (!confirm("Ürünü silmek istiyor musunuz? Görselleri de ImgBB'den silinecek.")) return;
     const p = catalog.find(x => x.id === id);
@@ -1209,6 +1273,7 @@ async function manualStock(col, id, name, unit) {
 function updateDashboardStats() {
     renderStockWarnings();
     populateFireSelects();
+    if (!document.getElementById('repairModal')?.classList.contains('hidden')) renderRepairContent();
     if (!isAdmin) return;
     const fireTotal = fires.reduce((a, f) => a + Number(f.cost || 0), 0);
     if (document.getElementById('statFireLoss')) document.getElementById('statFireLoss').textContent = `₺${fireTotal.toFixed(0)}`;
