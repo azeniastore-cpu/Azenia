@@ -1351,7 +1351,17 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!b || !c) return showToast("Marka ve Renk girin!", "error");
         const s = document.getElementById('newMatSeries').value.trim();
         const name = [b, s, t, c].filter(Boolean).join(' ');
-        await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: parseFloat(document.getElementById('newMatStock').value) || 1000, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+        const keyOf = x => [x.brand, x.series, x.type, x.color].map(v => String(v || '').trim().toLowerCase()).join('|');
+        const existing = materials.find(m => keyOf(m) === keyOf({ brand: b, series: s, type: t, color: c }));
+        const stockIn = parseFloat(document.getElementById('newMatStock').value) || 1000;
+        if (existing) {
+            if (!confirm(`"${existing.name}" zaten kayıtlı (mevcut stok ${Number(existing.stock)}g). ${stockIn}g stoğa eklensin mi?`)) return;
+            await db.collection('guven3d_filamentler').doc(existing.id).update({ stock: Number(existing.stock) + stockIn });
+            showToast("Mevcut filamentin stoğuna eklendi!");
+            return;
+        }
+        await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: stockIn, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+
         showToast("Filament eklendi!");
     });
 
