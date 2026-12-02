@@ -711,36 +711,86 @@ function closeCustomerModal() {
 // STOK, FİLAMENT VE SARF MALZEMELER
 function renderMaterials() {
     const c = document.getElementById('materialsGridContainer');
-    if (!c) return;
-    const bSet = new Set(), cSet = new Set();
-    materials.forEach(m => { if (m.brand) bSet.add(m.brand); if (m.color) cSet.add(m.color); });
+    const bSel = document.getElementById('filterMatBrand');
+    const sSel = document.getElementById('filterMatSeries');
+    const cSel = document.getElementById('filterMatColor');
+    if (!c || !bSel || !sSel || !cSel) return;
 
-    const bSel = document.getElementById('filterMatBrand'), cSel = document.getElementById('filterMatColor');
-    if (bSel && cSel) {
-        const cb = bSel.value, cc = cSel.value;
-        bSel.innerHTML = `<option value="Tümü">Tüm Markalar</option>` + Array.from(bSet).map(b => `<option value="${b}">${b}</option>`).join('');
-        cSel.innerHTML = `<option value="Tümü">Tüm Renkler</option>` + Array.from(cSet).map(col => `<option value="${col}">${col}</option>`).join('');
-        if (bSet.has(cb)) bSel.value = cb;
-        if (cSet.has(cc)) cSel.value = cc;
-    }
+    const brands = [...new Set(materials.map(m => m.brand).filter(Boolean))].sort();
+    const cb = bSel.value;
+    bSel.innerHTML = `<option value="Tümü">Tüm Markalar</option>` + brands.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+    if (brands.includes(cb)) bSel.value = cb;
+    const bf = bSel.value;
 
-    const bf = bSel?.value || "Tümü", cf = cSel?.value || "Tümü";
-    const filtered = materials.filter(m => (bf === "Tümü" || m.brand === bf) && (cf === "Tümü" || m.color === cf));
+    const inBrand = materials.filter(m => bf === "Tümü" || m.brand === bf);
+    const series = [...new Set(inBrand.map(m => m.series).filter(Boolean))].sort();
+    const cs = sSel.value;
+    sSel.innerHTML = `<option value="Tümü">Tüm Seriler</option>` + series.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    if (series.includes(cs)) sSel.value = cs;
+    sSel.classList.toggle('hidden', series.length === 0);
+    const sf = sSel.value;
 
+    const inSeries = inBrand.filter(m => sf === "Tümü" || m.series === sf);
+    const colors = [...new Set(inSeries.map(m => m.color).filter(Boolean))].sort();
+    const cc = cSel.value;
+    cSel.innerHTML = `<option value="Tümü">Tüm Renkler</option>` + colors.map(col => `<option value="${esc(col)}">${esc(col)}</option>`).join('');
+    if (colors.includes(cc)) cSel.value = cc;
+    const cf = cSel.value;
+
+    const filtered = inSeries.filter(m => cf === "Tümü" || m.color === cf);
     c.innerHTML = filtered.map(m => `
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
             <div class="flex justify-between items-start mb-2">
-                <div><h4 class="text-sm font-bold text-white">${m.name}</h4><p class="text-[10px] text-slate-400">Kg: ₺${m.price}</p></div>
-                <span class="text-xs font-extrabold text-amber-400 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">${m.stock}g</span>
+                <div>
+                    <h4 class="text-sm font-bold text-white">${esc(m.name)}</h4>
+                    <p class="text-[10px] text-slate-400">${esc(m.brand || '')}${m.series ? ' • ' + esc(m.series) : ''} • Kg: ₺${Number(m.price)}</p>
+                </div>
+                <span class="text-xs font-extrabold text-amber-400 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">${Number(m.stock)}g</span>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-800 flex justify-between items-center">
-                <button onclick="manualStock('guven3d_filamentler','${m.id}','${m.name}','g')" class="text-[10px] bg-indigo-600/20 text-indigo-300 px-3 py-1.5 rounded"><i class="fa-solid fa-pen"></i> Stok Gir</button>
                 <div class="flex items-center gap-2">
-                    <span class="text-[10px] text-slate-400 bg-slate-950 px-2 py-1 rounded">${m.type || 'PLA'}</span>
+                    <button onclick="manualStock('guven3d_filamentler','${m.id}','${esc(m.name)}','g')" class="text-[10px] bg-indigo-600/20 text-indigo-300 px-3 py-1.5 rounded"><i class="fa-solid fa-pen"></i> Stok Gir</button>
+                    <button onclick="openEditMaterial('${m.id}')" class="text-[10px] bg-sky-600/20 text-sky-300 px-3 py-1.5 rounded"><i class="fa-solid fa-sliders"></i> Düzenle</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-slate-400 bg-slate-950 px-2 py-1 rounded">${esc(m.type || 'PLA')}</span>
                     ${isAdmin ? `<button onclick="deleteMaterial('${m.id}')" class="text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
             </div>
         </div>`).join('');
+}
+
+let editingMaterialId = null;
+
+function openEditMaterial(id) {
+    const m = materials.find(x => x.id === id);
+    if (!m) return;
+    editingMaterialId = id;
+    document.getElementById('editMatBrand').value = m.brand || '';
+    document.getElementById('editMatSeries').value = m.series || '';
+    document.getElementById('editMatType').value = m.type || 'PLA';
+    document.getElementById('editMatColor').value = m.color || '';
+    document.getElementById('editMatPrice').value = m.price ?? 650;
+    document.getElementById('editMaterialModal').classList.remove('hidden');
+}
+
+function closeEditMaterial() {
+    editingMaterialId = null;
+    document.getElementById('editMaterialModal')?.classList.add('hidden');
+}
+
+async function saveEditMaterial() {
+    if (!editingMaterialId) return;
+    const brand = document.getElementById('editMatBrand').value.trim();
+    const series = document.getElementById('editMatSeries').value.trim();
+    const type = document.getElementById('editMatType').value;
+    const color = document.getElementById('editMatColor').value.trim();
+    const price = parseFloat(document.getElementById('editMatPrice').value);
+    if (!brand || !color || isNaN(price)) return showToast("Marka, renk ve kg fiyatı zorunlu!", "error");
+    const name = [brand, series, type, color].filter(Boolean).join(' ');
+    await db.collection('guven3d_filamentler').doc(editingMaterialId).update({ brand, series, type, color, name, price });
+    showToast("Filament güncellendi!");
+    closeEditMaterial();
 }
 
 function renderConsumables() {
@@ -1195,8 +1245,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('addMaterialBtn')?.addEventListener('click', async () => {
         const b = document.getElementById('newMatBrand').value.trim(), t = document.getElementById('newMatType').value, c = document.getElementById('newMatColor').value.trim();
         if (!b || !c) return showToast("Marka ve Renk girin!", "error");
-        const name = `${b} ${t} ${c}`;
-        await db.collection('guven3d_filamentler').add({ brand: b, type: t, color: c, name, stock: parseFloat(document.getElementById('newMatStock').value) || 1000, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+        const s = document.getElementById('newMatSeries').value.trim();
+        const name = [b, s, t, c].filter(Boolean).join(' ');
+        await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: parseFloat(document.getElementById('newMatStock').value) || 1000, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
         showToast("Filament eklendi!");
     });
 
@@ -1225,6 +1276,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('vitrinCategoryFilter')?.addEventListener('change', renderVitrin);
     document.getElementById('filterMatBrand')?.addEventListener('change', renderMaterials);
     document.getElementById('filterMatColor')?.addEventListener('change', renderMaterials);
+    document.getElementById('filterMatSeries')?.addEventListener('change', renderMaterials);
 
     initApp();
 });
