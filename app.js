@@ -228,6 +228,12 @@ function initApp() {
                 const t = document.getElementById('whatsappToggle');
                 if (t) t.checked = whatsappAktif;
             });
+            db.collection('guven3d_fire').orderBy('date', 'desc').onSnapshot(snap => {
+                fires = [];
+                snap.forEach(d => fires.push({ id: d.id, ...d.data() }));
+                renderFires();
+                updateDashboardStats();
+            });
             db.collection('guven3d_siparisler').orderBy('date', 'desc').onSnapshot(snap => {
                 orders = [];
                 snap.forEach(d => orders.push({ id: d.id, ...d.data() }));
@@ -993,6 +999,103 @@ async function duplicateProduct(id) {
     showToast("Kopya oluşturuldu, düzenleme açılıyor...");
 }
 
+let fires = [];
+
+function fireGramBase() {
+    const matId = document.getElementById('fireMaterial')?.value;
+    const p = catalog.find(x => x.id === document.getElementById('fireProduct')?.value);
+    if (!p || !matId) return 0;
+    // Ürün reçetesi tüm tablanın toplam gramajını tutar
+    return (p.reqMaterials || []).filter(r => r.id === matId).reduce((a, r) => a + (Number(r.weight) || 0), 0);
+}
+
+function recomputeFireGram() {
+    const base = fireGramBase();
+    const total = Number(document.getElementById('fireTotalLayers').value) || 0;
+    const failed = Number(document.getElementById('fireFailedLayer').value) || 0;
+    if (base > 0) {
+        const grams = (total > 0 && failed > 0) ? base * Math.min(failed, total) / total : base;
+        document.getElementById('fireGram').value = Math.round(grams * 10) / 10;
+    }
+    updateFireCostHint();
+}
+
+function updateFireCostHint() {
+    const mat = materials.find(x => x.id === document.getElementById('fireMaterial')?.value);
+    const grams = parseFloat(document.getElementById('fireGram')?.value) || 0;
+    const hint = document.getElementById('fireCostHint');
+    if (!hint) return;
+    hint.textContent = (mat && grams > 0) ? `Tahmini kayıp: ₺${(grams * Number(mat.price) / 1000).toFixed(2)}` : '';
+}
+
+function populateFireSelects() {
+    const ms = document.getElementById('fireMaterial');
+    const ps = document.getElementById('fireProduct');
+    if (ms && ms.options.length !== materials.length) {
+        const v = ms.value;
+        ms.innerHTML = materials.map(m => `<option value="${m.id}">${esc(m.name)} (${Number(m.stock)}g)</option>`).join('');
+        if (materials.some(m => m.id === v)) ms.value = v;
+    }
+    if (ps && ps.options.length !== catalog.length + 1) {
+        const v = ps.value;
+        ps.innerHTML = `<option value="">Ürün seçmeden</option>` + catalog.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+        if (catalog.some(p => p.id === v)) ps.value = v;
+    }
+}
+
+async function saveFire() {
+    const mat = materials.find(x => x.id === document.getElementById('fireMaterial').value);
+    const grams = parseFloat(document.getElementById('fireGram').value);
+    if (!mat || !(grams > 0)) return showToast("Filament ve gram girin!", "error");
+    const p = catalog.find(x => x.id === document.getElementById('fireProduct').value);
+    const now = new Date();
+    const cost = Number((grams * Number(mat.price) / 1000).toFixed(2));
+    await db.collection('guven3d_fire').add({
+        date: now.toISOString(),
+        dateDisplay: `${now.getDate()} ${now.toLocaleString('tr-TR', { month: 'short' })} ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`,
+        materialId: mat.id,
+        materialName: mat.name,
+        productId: p ? p.id : "",
+        productName: p ? p.name : "",
+        grams,
+        layersTotal: Number(document.getElementById('fireTotalLayers').value) || 0,
+        layersFailed: Number(document.getElementById('fireFailedLayer').value) || 0,
+        note: document.getElementById('fireNote').value.trim(),
+        cost
+    });
+    await db.collection('guven3d_filamentler').doc(mat.id).update({ stock: Math.max(0, Number(mat.stock) - grams) });
+    ['fireTotalLayers', 'fireFailedLayer', 'fireGram', 'fireNote'].forEach(id => document.getElementById(id).value = '');
+    updateFireCostHint();
+    showToast("Fire kaydı eklendi, filament stoğu düşüldü.");
+}
+
+function renderFires() {
+    const c = document.getElementById('fireListContainer');
+    if (!c) return;
+    if (!fires.length) { c.innerHTML = `<div class="text-center py-2 text-xs text-slate-500">Fire kaydı yok.</div>`; return; }
+    c.innerHTML = fires.slice(0, 20).map(f => `
+        <div class="flex justify-between items-center bg-slate-950 rounded-lg p-2.5 text-xs gap-2">
+            <div class="min-w-0">
+                <div class="font-bold text-white truncate">${esc(f.materialName)} • ${Number(f.grams)}g</div>
+                <div class="text-[10px] text-slate-400 truncate">${esc(f.productName || 'Ürün yok')}${f.layersFailed ? ` • ${f.layersFailed}/${f.layersTotal} katman` : ''}${f.note ? ` • ${esc(f.note)}` : ''} • ${esc(f.dateDisplay || '')}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="text-rose-300 font-bold">₺${Number(f.cost || 0).toFixed(2)}</span>
+                ${isAdmin ? `<button onclick="deleteFire('${f.id}')" class="text-rose-500 hover:bg-rose-500/20 p-1.5 rounded-lg"><i class="fa-solid fa-trash"></i></button>` : ''}
+            </div>
+        </div>`).join('');
+}
+
+async function deleteFire(id) {
+    const f = fires.find(x => x.id === id);
+    if (!f) return;
+    if (!confirm("Fire kaydı silinsin mi? Filament stoğu geri eklenecek.")) return;
+    const mat = materials.find(x => x.id === f.materialId);
+    if (mat) await db.collection('guven3d_filamentler').doc(mat.id).update({ stock: Number(mat.stock) + Number(f.grams) });
+    await db.collection('guven3d_fire').doc(id).delete();
+    showToast("Fire kaydı silindi, stok geri eklendi.");
+}
+
 async function deleteCatalogProduct(id) {
     if (!confirm("Ürünü silmek istiyor musunuz? Görselleri de ImgBB'den silinecek.")) return;
     const p = catalog.find(x => x.id === id);
@@ -1016,7 +1119,11 @@ async function manualStock(col, id, name, unit) {
 
 function updateDashboardStats() {
     renderStockWarnings();
+    populateFireSelects();
     if (!isAdmin) return;
+    const fireTotal = fires.reduce((a, f) => a + Number(f.cost || 0), 0);
+    if (document.getElementById('statFireLoss')) document.getElementById('statFireLoss').textContent = `₺${fireTotal.toFixed(0)}`;
+    if (document.getElementById('statFireCount')) document.getElementById('statFireCount').textContent = `${fires.length} kayıt`;
     if (document.getElementById('statTotalProducts')) document.getElementById('statTotalProducts').textContent = catalog.length;
     if (document.getElementById('statTotalStockUnits')) document.getElementById('statTotalStockUnits').textContent = catalog.reduce((a, p) => a + (Number(p.stockCount) || 0), 0);
     const rev = orders.reduce((a, o) => a + (Number(o.sellPrice) || 0), 0);
@@ -1046,6 +1153,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById('prodImageInput')?.addEventListener('change', handleImageUpload);
     document.getElementById('editImgInput')?.addEventListener('change', handleEditImageUpload);
+    document.getElementById('btnFireSave')?.addEventListener('click', saveFire);
+    ['fireMaterial', 'fireProduct'].forEach(id => document.getElementById(id)?.addEventListener('change', recomputeFireGram));
+    ['fireTotalLayers', 'fireFailedLayer'].forEach(id => document.getElementById(id)?.addEventListener('input', recomputeFireGram));
+    document.getElementById('fireGram')?.addEventListener('input', updateFireCostHint);
     document.getElementById('saveCatalogProductBtn')?.addEventListener('click', saveCatalogProduct);
     document.getElementById('addReqMaterialRowBtn')?.addEventListener('click', () => { if (materials.length) { tempReqMaterials.push({ id: materials[0].id, weight: 20 }); renderReqMaterialRows(); } });
     document.getElementById('addReqConsumableRowBtn')?.addEventListener('click', () => { if (consumables.length) { tempReqConsumables.push({ id: consumables[0].id, qty: 1 }); renderReqConsumablesRows(); } });
