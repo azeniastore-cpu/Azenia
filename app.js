@@ -799,15 +799,54 @@ function renderConsumables() {
     c.innerHTML = consumables.map(m => `
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
             <div class="flex justify-between items-start mb-2">
-                <div><h4 class="text-sm font-bold text-white">${m.name}</h4><p class="text-[10px] text-slate-400">Birim: ₺${Number(m.unitPrice||0).toFixed(2)}</p></div>
-                <span class="text-xs font-extrabold text-sky-400 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">${m.stock} ${m.unit}</span>
+                <div>
+                    <h4 class="text-sm font-bold text-white">${esc(m.name)}</h4>
+                    <p class="text-[10px] text-slate-400">Birim: ₺${Number(m.unitPrice || 0).toFixed(2)} / ${esc(m.unit || 'Adet')}</p>
+                </div>
+                <span class="text-xs font-extrabold text-sky-400 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">${Number(m.stock)} ${esc(m.unit || '')}</span>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-800 flex justify-between items-center">
-                <button onclick="manualStock('guven3d_sarf','${m.id}','${m.name}','${m.unit}')" class="text-[10px] bg-sky-600/20 text-sky-300 px-3 py-1.5 rounded"><i class="fa-solid fa-pen"></i> Stok Gir</button>
+                <div class="flex items-center gap-2">
+                    <button onclick="manualStock('guven3d_sarf','${m.id}','${esc(m.name)}','${esc(m.unit || '')}')" class="text-[10px] bg-sky-600/20 text-sky-300 px-3 py-1.5 rounded"><i class="fa-solid fa-pen"></i> Stok Gir</button>
+                    <button onclick="openEditConsumable('${m.id}')" class="text-[10px] bg-indigo-600/20 text-indigo-300 px-3 py-1.5 rounded"><i class="fa-solid fa-sliders"></i> Düzenle</button>
+                </div>
                 ${isAdmin ? `<button onclick="deleteConsumable('${m.id}')" class="text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>` : ''}
             </div>
         </div>`).join('');
 }
+
+let editingConsumableId = null;
+
+function openEditConsumable(id) {
+    const m = consumables.find(x => x.id === id);
+    if (!m) return;
+    editingConsumableId = id;
+    document.getElementById('editConsName').value = m.name || '';
+    document.getElementById('editConsUnit').value = m.unit || 'Adet';
+    document.getElementById('editConsStock').value = m.stock ?? 0;
+    document.getElementById('editConsUnitPrice').value = Number(m.unitPrice || 0).toFixed(2);
+    document.getElementById('editConsumableModal').classList.remove('hidden');
+}
+
+function closeEditConsumable() {
+    editingConsumableId = null;
+    document.getElementById('editConsumableModal')?.classList.add('hidden');
+}
+
+async function saveEditConsumable() {
+    if (!editingConsumableId) return;
+    const name = document.getElementById('editConsName').value.trim();
+    const unit = document.getElementById('editConsUnit').value;
+    const stock = parseFloat(document.getElementById('editConsStock').value);
+    const unitPrice = parseFloat(document.getElementById('editConsUnitPrice').value);
+    if (!name || isNaN(stock) || stock < 0 || isNaN(unitPrice) || unitPrice < 0) {
+        return showToast("Ad, stok ve birim fiyat geçerli olmalı!", "error");
+    }
+    await db.collection('guven3d_sarf').doc(editingConsumableId).update({ name, unit, stock, unitPrice });
+    showToast("Sarf malzemesi güncellendi!");
+    closeEditConsumable();
+}
+
 
 let editingProductId = null;
 let editImages = [];      // düzenlenen ürünün görsel URL'leri
