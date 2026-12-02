@@ -142,6 +142,13 @@
                 <div><span id="statTotalFilamentGrams" class="text-3xl font-extrabold text-amber-400">0g</span></div>
             </div>
         </div>
+    <div class="glass-card rounded-2xl p-5 border border-rose-500/30 mt-4 flex items-center justify-between">
+            <div>
+                <div class="text-rose-300 text-xs font-bold mb-1"><i class="fa-solid fa-fire"></i> Toplam Fire Kaybı</div>
+                <span id="statFireLoss" class="text-3xl font-extrabold text-rose-400">₺0</span>
+            </div>
+            <span id="statFireCount" class="text-xs text-slate-400">0 kayıt</span>
+        </div>
     </section>
 
     <!-- SEKME: VİTRİN -->
@@ -287,6 +294,20 @@
                     <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Ağırlık (g)</label><input type="number" id="newMatStock" value="1000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
                     <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Kg Fiyatı (₺)</label><input type="number" id="newMatPrice" value="650" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
                     <button type="button" id="addMaterialBtn" class="bg-amber-500 text-slate-950 font-bold text-xs py-2.5 rounded-xl col-span-2 md:col-span-1">+ Filament Ekle</button>
+                </div>
+                <div class="bg-rose-500/5 border border-rose-500/30 rounded-xl p-4 space-y-3">
+                    <span class="text-xs font-bold text-rose-300"><i class="fa-solid fa-fire"></i> Fire (Bozulan Baskı) Kaydı</span>
+                    <div class="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+                        <div class="col-span-2 md:col-span-2"><label class="block text-[10px] font-bold text-slate-400 mb-1">Filament</label><select id="fireMaterial" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select></div>
+                        <div class="col-span-2 md:col-span-2"><label class="block text-[10px] font-bold text-slate-400 mb-1">Ürün (opsiyonel)</label><select id="fireProduct" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select></div>
+                        <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Toplam katman</label><input type="number" id="fireTotalLayers" placeholder="300" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Bozulan katman</label><input type="number" id="fireFailedLayer" placeholder="196" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
+                        <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Gram</label><input type="number" id="fireGram" placeholder="0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
+                        <div class="col-span-2 md:col-span-3"><label class="block text-[10px] font-bold text-slate-400 mb-1">Not</label><input type="text" id="fireNote" placeholder="196. katmanda bozuldu" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
+                        <div class="col-span-2 md:col-span-2 text-xs text-rose-300 font-bold" id="fireCostHint"></div>
+                        <button type="button" id="btnFireSave" class="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs py-2.5 rounded-xl col-span-2 md:col-span-1 transition">Fire Kaydet</button>
+                    </div>
+                    <div id="fireListContainer" class="space-y-2"></div>
                 </div>
                 <div class="flex gap-2 mb-2">
                     <select id="filterMatBrand" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white"><option value="Tümü">Tüm Markalar</option></select>
