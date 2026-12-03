@@ -1296,12 +1296,12 @@ function renderRepairContent() {
             ${mats.map(r => `
                 <div class="space-y-1">
                     <span class="text-[11px] text-rose-300">${Number(r.weight)}g filament (silinmiş) için yeni filamenti yazın:</span>
-                    <input list="repairMatList" data-kind="mat" data-old="${r.id}" placeholder="Filament ara..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                    <input readonly onclick="openPicker('mat', this)" data-kind="mat" data-old="${r.id}" placeholder="Filament seç..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
                 </div>`).join('')}
             ${cons.map(r => `
                 <div class="space-y-1">
                     <span class="text-[11px] text-sky-300">${Number(r.qty)} adet sarf (silinmiş) için yeni malzemeyi yazın:</span>
-                    <input list="repairConList" data-kind="con" data-old="${r.id}" placeholder="Malzeme ara..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                    <input readonly onclick="openPicker('con', this)" data-kind="con" data-old="${r.id}" placeholder="Malzeme seç..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
                 </div>`).join('')}
             <button onclick="saveRecipeRepair('${p.id}')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-lg transition">Reçeteyi Kaydet</button>
         </div>`).join('');
@@ -1336,6 +1336,54 @@ async function saveDolapCommission(v) {
     if (isNaN(rate) || rate < 0 || rate > 100) return showToast("Oran 0-100 arasında olmalı!", "error");
     await db.collection('guven3d_ayarlar').doc('genel').set({ dolapKomisyon: rate }, { merge: true });
     showToast("Dolap komisyonu güncellendi!");
+}
+
+let pickerTarget = null;
+let pickerKind = 'mat';
+
+function openPicker(kind, inputEl) {
+    pickerKind = kind;
+    pickerTarget = inputEl;
+    document.getElementById('pickerSearch').value = '';
+    document.getElementById('pickerTitle').textContent = kind === 'mat' ? 'Filament Seç' : 'Sarf Malzeme Seç';
+    renderPicker();
+    document.getElementById('pickerModal').classList.remove('hidden');
+}
+
+function closePicker() {
+    pickerTarget = null;
+    document.getElementById('pickerModal')?.classList.add('hidden');
+}
+
+function renderPicker() {
+    const q = (document.getElementById('pickerSearch').value || '').toLowerCase().trim();
+    const all = pickerKind === 'mat' ? materials : consumables;
+    const list = all
+        .filter(x => !q || String(x.name || '').toLowerCase().includes(q))
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'));
+    const c = document.getElementById('pickerList');
+    if (!list.length) {
+        c.innerHTML = `<div class="text-center text-xs text-slate-500 py-6">Sonuç bulunamadı.</div>`;
+        return;
+    }
+    c.innerHTML = list.map(x => `
+        <button type="button" onclick="pickItem('${x.id}')" class="w-full text-left bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl p-3 transition">
+            <div class="text-sm font-bold text-white">${esc(x.name)}</div>
+            <div class="text-[10px] text-slate-400">${pickerKind === 'mat'
+                ? `Stok: ${Number(x.stock)}g • ₺${Number(x.price)}/kg`
+                : `Stok: ${Number(x.stock)} ${esc(x.unit || '')} • ₺${Number(x.unitPrice || 0).toFixed(2)}/${esc(x.unit || 'birim')}`}</div>
+        </button>`).join('');
+}
+
+function pickItem(id) {
+    const all = pickerKind === 'mat' ? materials : consumables;
+    const x = all.find(i => i.id === id);
+    if (x && pickerTarget) {
+        pickerTarget.value = x.name;
+        pickerTarget.dataset.id = x.id;
+        pickerTarget.dispatchEvent(new Event('change'));
+    }
+    closePicker();
 }
 
 let colorVariantSourceId = null;
@@ -1373,7 +1421,8 @@ async function saveColorVariant() {
     const color = document.getElementById('vColor').value.trim();
     const name = document.getElementById('vName').value.trim();
     const matName = document.getElementById('vMaterial').value.trim().toLowerCase();
-    const mat = materials.find(m => String(m.name || '').trim().toLowerCase() === matName);
+    const mat = materials.find(m => m.id === document.getElementById('vMaterial').dataset.id)
+        || materials.find(m => String(m.name || '').trim().toLowerCase() === matName);
     const weight = parseFloat(document.getElementById('vWeight').value);
     const batch = Math.max(1, parseInt(document.getElementById('vBatch').value, 10) || 1);
     const price = parseFloat(document.getElementById('vPrice').value);
