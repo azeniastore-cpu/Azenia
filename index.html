@@ -63,6 +63,17 @@
     </div>
 </div>
 
+<!-- STOK GEÇMİŞİ MODALI -->
+<div id="historyModal" class="fixed inset-0 z-[99995] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-base font-extrabold text-white"><i class="fa-solid fa-clock-rotate-left text-indigo-300"></i> <span id="historyTitle">Stok Geçmişi</span></h3>
+            <button type="button" onclick="closeMaterialHistory()" class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="historyContent" class="space-y-2"></div>
+    </div>
+</div>
+
 <!-- REÇETE ONARIM MODALI -->
 <div id="repairModal" class="fixed inset-0 z-[99995] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl p-5 space-y-4">
@@ -117,6 +128,10 @@
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış Fiyatı (₺) *</label><input type="number" id="editPrice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-sky-500"></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Stok Adedi</label><input type="number" id="editStock" min="0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Ailesi</label><input type="text" id="editFamily" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Renk</label><input type="text" id="editColor" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             </div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label><input type="number" id="editBatch" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
@@ -243,6 +258,10 @@
                         </div>
                     </div>
                     <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Adı *</label><input type="text" id="prodName" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Ailesi</label><input type="text" id="prodFamily" placeholder="Harry Potter Yılbaşı Süsü" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
+                        <div><label class="block text-xs font-bold text-slate-300 mb-1">Renk</label><input type="text" id="prodColor" placeholder="Kırmızı" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
+                    </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="prodCategory" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
                         <div><label class="block text-xs font-bold text-slate-300 mb-1">Başlangıç Stok</label><input type="number" id="prodStockCount" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
@@ -428,6 +447,14 @@
                         <div class="flex gap-2">
                             <input type="number" id="settingHourlyRate" value="5" step="0.5" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
                             <button type="button" id="saveSettingsBtn" class="bg-indigo-600 text-white text-xs font-bold px-4 py-2 rounded-xl">Kaydet</button>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+                        <h3 class="text-sm font-bold text-white mb-2">Dolap Komisyonu</h3>
+                        <p class="text-[11px] text-slate-400 mb-3">Dolap siparişlerinde satış fiyatından düşülen komisyon oranı (%).</p>
+                        <div class="flex gap-2 items-center">
+                            <input type="number" id="dolapCommission" min="0" max="100" step="0.5" onchange="saveDolapCommission(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                            <span class="text-sm text-slate-300">%</span>
                         </div>
                     </div>
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
