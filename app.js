@@ -172,6 +172,8 @@ const VITRIN_COL = 'guven3d_vitrin';
 function vitrinPayload(p) {
     return {
         name: p.name || '',
+        family: p.family || p.name || '',
+        color: p.color || '',
         description: p.description || '',
         tags: p.tags || '',
         category: p.category || '',
@@ -225,8 +227,16 @@ function initApp() {
             });
             db.collection('guven3d_ayarlar').doc('genel').onSnapshot(d => {
                 whatsappAktif = !!(d.exists && d.data().whatsappBildirim);
+                dolapCommissionRate = Number(d.exists && d.data().dolapKomisyon != null ? d.data().dolapKomisyon : 15);
+                const dc = document.getElementById('dolapCommission');
+                if (dc && document.activeElement !== dc) dc.value = dolapCommissionRate;
                 const t = document.getElementById('whatsappToggle');
                 if (t) t.checked = whatsappAktif;
+            });
+            db.collection('guven3d_stok_hareket').orderBy('date', 'desc').limit(500).onSnapshot(snap => {
+                stockLogs = [];
+                snap.forEach(d => stockLogs.push({ id: d.id, ...d.data() }));
+                renderMaterials();
             });
             db.collection('guven3d_fire').orderBy('date', 'desc').onSnapshot(snap => {
                 fires = [];
@@ -338,6 +348,8 @@ async function saveCatalogProduct() {
 
     await db.collection('guven3d_urunler').add({
         name,
+        family: document.getElementById('prodFamily')?.value.trim() || name,
+        color: document.getElementById('prodColor')?.value.trim() || '',
         description: document.getElementById('prodDesc').value.trim(),
         tags: document.getElementById('prodTags').value.trim(),
         category: document.getElementById('prodCategory').value,
@@ -525,6 +537,7 @@ async function orderFromModal(prodId) {
         customerId: custId,
         customerName: custObj ? custObj.name : "Elden / Kayıtsız",
         platform: platform,
+        commissionRate: platform === 'Dolap' ? dolapCommissionRate : 0,
         cost: Number(p.costProfile || 0),
         sellPrice: price,
         status: "Beklemede"
@@ -544,7 +557,10 @@ async function produceProductUnit(prodId) {
     for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (!m || m.stock < r.weight / b) return showToast(`${m ? m.name : 'Filament'} stoğu yetersiz!`, "error"); }
     for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (!c || c.stock < r.qty / b) return showToast(`${c ? c.name : 'Malzeme'} stoğu yetersiz!`, "error"); }
 
-    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (m) await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight / b }); }
+    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (m) {
+            await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight / b });
+            logStock(m.id, m.name, 'kullanım', -(r.weight / b), p.name);
+        } }
     for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (c) await db.collection('guven3d_sarf').doc(c.id).update({ stock: c.stock - r.qty / b }); }
     await db.collection('guven3d_urunler').doc(p.id).update({ stockCount: (p.stockCount || 0) + 1 });
     showToast("Üretildi ve stoklardan düşüldü!");
@@ -744,12 +760,14 @@ function renderMaterials() {
                 <div>
                     <h4 class="text-sm font-bold text-white">${esc(m.name)}</h4>
                     <p class="text-[10px] text-slate-400">${esc(m.brand || '')}${m.series ? ' • ' + esc(m.series) : ''} • Kg: ₺${Number(m.price)}</p>
+                    ${matActivityLine(m)}
                 </div>
                 <span class="text-xs font-extrabold text-amber-400 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">${Number(m.stock)}g</span>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-800 flex justify-between items-center">
                 <div class="flex items-center gap-2">
                     <button onclick="manualStock('guven3d_filamentler','${m.id}','${esc(m.name)}','g')" class="text-[10px] bg-indigo-600/20 text-indigo-300 px-3 py-1.5 rounded"><i class="fa-solid fa-pen"></i> Stok Gir</button>
+                    <button onclick="openMaterialHistory('${m.id}')" class="text-[10px] bg-slate-700/40 text-slate-300 px-3 py-1.5 rounded"><i class="fa-solid fa-clock-rotate-left"></i> Geçmiş</button>
                     <button onclick="openEditMaterial('${m.id}')" class="text-[10px] bg-sky-600/20 text-sky-300 px-3 py-1.5 rounded"><i class="fa-solid fa-sliders"></i> Düzenle</button>
                 </div>
                 <div class="flex items-center gap-2">
@@ -874,6 +892,8 @@ function openEditProduct(id) {
     document.getElementById('editStock').value = p.stockCount ?? 0;
     document.getElementById('editTags').value = p.tags || '';
     document.getElementById('editDesc').value = p.description || '';
+    document.getElementById('editFamily').value = p.family || p.name || '';
+    document.getElementById('editColor').value = p.color || '';
     document.getElementById('editBatch').value = p.batchQty || 1;
     renderEditImages();
     document.getElementById('editProductModal').classList.remove('hidden');
@@ -955,6 +975,8 @@ async function saveEditProduct() {
         tags: document.getElementById('editTags').value.trim(),
         description: document.getElementById('editDesc').value.trim(),
         batchQty: editBatch,
+        family: document.getElementById('editFamily').value.trim() || name,
+        color: document.getElementById('editColor').value.trim(),
         costProfile: unitCostFor(cur.reqMaterials, cur.reqConsumables, cur.time, editBatch),
         images: editImages,
         image: editImages[0] || "",
@@ -1083,6 +1105,7 @@ async function duplicateProduct(id) {
     delete copy.imageDeletes;
     copy.name = `${p.name} (kopya)`;
     copy.stockCount = 0;
+    copy.color = '';
     copy.dateAdded = new Date().toISOString();
     const ref = await db.collection('guven3d_urunler').add(copy);
     pendingEditId = ref.id;
@@ -1155,6 +1178,7 @@ async function saveFire() {
         cost
     });
     await db.collection('guven3d_filamentler').doc(mat.id).update({ stock: Math.max(0, Number(mat.stock) - grams) });
+    logStock(mat.id, mat.name, 'fire', -grams, p ? p.name : '', document.getElementById('fireNote').value.trim());
     ['fireTotalLayers', 'fireFailedLayer', 'fireGram', 'fireNote'].forEach(id => document.getElementById(id).value = '');
     updateFireCostHint();
     showToast("Fire kaydı eklendi, filament stoğu düşüldü.");
@@ -1207,6 +1231,54 @@ function closeRecipeRepair() {
     document.getElementById('repairModal')?.classList.add('hidden');
 }
 
+
+
+let stockLogs = [];
+
+function logStock(materialId, materialName, type, amount, productName = '', note = '') {
+    const now = new Date();
+    return db.collection('guven3d_stok_hareket').add({
+        date: now.toISOString(),
+        dateDisplay: `${now.getDate()} ${now.toLocaleString('tr-TR', { month: 'short' })} ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`,
+        materialId, materialName, type, amount: Number(amount) || 0, productName, note
+    }).catch(() => {});
+}
+
+function labelOf(type) {
+    return ({ 'giriş': 'Stok girişi', 'kullanım': 'Üretimde kullanıldı', 'fire': 'Fire', 'düzeltme': 'Stok düzeltme' })[type] || type;
+}
+
+function lastLogOf(materialId, types) {
+    return stockLogs.find(l => l.materialId === materialId && types.includes(l.type));
+}
+
+function matActivityLine(m) {
+    const inLog = lastLogOf(m.id, ['giriş']);
+    const useLog = lastLogOf(m.id, ['kullanım', 'fire']);
+    const useText = useLog ? `${useLog.productName || labelOf(useLog.type)} (${useLog.dateDisplay || ''})` : '—';
+    return `<div class="text-[10px] text-slate-500 mt-0.5">Son giriş: ${esc(inLog ? inLog.dateDisplay : '—')} • Son kullanım: ${esc(useText)}</div>`;
+}
+
+function openMaterialHistory(id) {
+    const m = materials.find(x => x.id === id);
+    if (!m) return;
+    document.getElementById('historyTitle').textContent = m.name;
+    const list = stockLogs.filter(l => l.materialId === id).slice(0, 100);
+    document.getElementById('historyContent').innerHTML = list.length ? list.map(l => `
+        <div class="flex justify-between items-center bg-slate-950 rounded-lg p-2.5 text-xs gap-2">
+            <div class="min-w-0">
+                <div class="font-bold text-white">${esc(labelOf(l.type))}${l.productName ? ' • ' + esc(l.productName) : ''}</div>
+                <div class="text-[10px] text-slate-400">${esc(l.dateDisplay || '')}${l.note ? ' • ' + esc(l.note) : ''}</div>
+            </div>
+            <span class="font-extrabold shrink-0 ${Number(l.amount) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${Number(l.amount) > 0 ? '+' : ''}${Number(l.amount)}g</span>
+        </div>`).join('') : `<div class="text-center text-xs text-slate-500 py-4">Hareket kaydı yok. (Kayıtlar bu özellikten sonra tutulmaya başlar.)</div>`;
+    document.getElementById('historyModal').classList.remove('hidden');
+}
+
+function closeMaterialHistory() {
+    document.getElementById('historyModal')?.classList.add('hidden');
+}
+
 function renderRepairContent() {
     const c = document.getElementById('repairContent');
     if (!c) return;
@@ -1215,20 +1287,20 @@ function renderRepairContent() {
         c.innerHTML = `<div class="text-center text-xs text-slate-400 py-4">Eksik reçete kalmadı.</div>`;
         return;
     }
-    const matOpts = `<option value="">Seçin</option>` + materials.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
-    const conOpts = `<option value="">Seçin</option>` + consumables.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
-    c.innerHTML = list.map(({ p, mats, cons }) => `
+    const matList = `<datalist id="repairMatList">${materials.map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist>`;
+    const conList = `<datalist id="repairConList">${consumables.map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist>`;
+    c.innerHTML = matList + conList + list.map(({ p, mats, cons }) => `
         <div id="repair_${p.id}" class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
             <div class="text-sm font-bold text-white">${esc(p.name)}</div>
             ${mats.map(r => `
-                <div class="flex items-center gap-2 text-xs">
-                    <span class="text-rose-300 shrink-0">${Number(r.weight)}g filament (silinmiş):</span>
-                    <select data-kind="mat" data-old="${r.id}" class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white">${matOpts}</select>
+                <div class="space-y-1">
+                    <span class="text-[11px] text-rose-300">${Number(r.weight)}g filament (silinmiş) için yeni filamenti yazın:</span>
+                    <input list="repairMatList" data-kind="mat" data-old="${r.id}" placeholder="Filament ara..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
                 </div>`).join('')}
             ${cons.map(r => `
-                <div class="flex items-center gap-2 text-xs">
-                    <span class="text-sky-300 shrink-0">${Number(r.qty)} adet sarf (silinmiş):</span>
-                    <select data-kind="con" data-old="${r.id}" class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white">${conOpts}</select>
+                <div class="space-y-1">
+                    <span class="text-[11px] text-sky-300">${Number(r.qty)} adet sarf (silinmiş) için yeni malzemeyi yazın:</span>
+                    <input list="repairConList" data-kind="con" data-old="${r.id}" placeholder="Malzeme ara..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
                 </div>`).join('')}
             <button onclick="saveRecipeRepair('${p.id}')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2 rounded-lg transition">Reçeteyi Kaydet</button>
         </div>`).join('');
@@ -1238,8 +1310,15 @@ async function saveRecipeRepair(pid) {
     const p = catalog.find(x => x.id === pid);
     if (!p) return;
     const box = document.getElementById('repair_' + pid);
+    const byName = (arr, name) => {
+        const n = String(name || '').trim().toLowerCase();
+        return n ? (arr.find(x => String(x.name || '').trim().toLowerCase() === n) || null) : null;
+    };
     const map = {};
-    box.querySelectorAll('select').forEach(s => { if (s.value) map[s.dataset.kind + '|' + s.dataset.old] = s.value; });
+    box.querySelectorAll('[data-kind]').forEach(el => {
+        const found = el.dataset.kind === 'mat' ? byName(materials, el.value) : byName(consumables, el.value);
+        if (found) map[el.dataset.kind + '|' + el.dataset.old] = found.id;
+    });
     const newMats = (p.reqMaterials || []).map(r =>
         materials.some(m => m.id === r.id) ? r : { id: map['mat|' + r.id] || r.id, weight: r.weight });
     const newCons = (p.reqConsumables || []).map(r =>
@@ -1247,6 +1326,15 @@ async function saveRecipeRepair(pid) {
     const costProfile = unitCostFor(newMats, newCons, p.time, p.batchQty || 1);
     await db.collection('guven3d_urunler').doc(pid).update({ reqMaterials: newMats, reqConsumables: newCons, costProfile });
     showToast("Reçete onarıldı!");
+}
+
+let dolapCommissionRate = 15;
+
+async function saveDolapCommission(v) {
+    const rate = parseFloat(v);
+    if (isNaN(rate) || rate < 0 || rate > 100) return showToast("Oran 0-100 arasında olmalı!", "error");
+    await db.collection('guven3d_ayarlar').doc('genel').set({ dolapKomisyon: rate }, { merge: true });
+    showToast("Dolap komisyonu güncellendi!");
 }
 
 async function deleteCatalogProduct(id) {
@@ -1267,7 +1355,10 @@ async function manualStock(col, id, name, unit) {
     const d = parseFloat(amt);
     if (isNaN(d)) return;
     const item = col === 'guven3d_filamentler' ? materials.find(x => x.id === id) : consumables.find(x => x.id === id);
-    if (item) await db.collection(col).doc(id).update({ stock: Math.max(0, Number(item.stock || 0) + d) });
+    if (item) {
+        await db.collection(col).doc(id).update({ stock: Math.max(0, Number(item.stock || 0) + d) });
+        if (col === 'guven3d_filamentler') logStock(id, item.name, d > 0 ? 'giriş' : 'düzeltme', d, '', 'Manuel');
+    }
 }
 
 function updateDashboardStats() {
@@ -1283,7 +1374,7 @@ function updateDashboardStats() {
     const rev = orders.reduce((a, o) => a + (Number(o.sellPrice) || 0), 0);
     const cost = orders.reduce((a, o) => a + (Number(o.cost) || 0), 0);
     if (document.getElementById('statTotalRevenue')) document.getElementById('statTotalRevenue').textContent = `₺${rev.toFixed(0)}`;
-    if (document.getElementById('statTotalProfit')) document.getElementById('statTotalProfit').textContent = `₺${(rev - cost).toFixed(0)}`;
+    if (document.getElementById('statTotalProfit')) document.getElementById('statTotalProfit').textContent = `₺${(rev - cost - orders.filter(o => o.platform === 'Dolap').reduce((a, o) => a + Number(o.sellPrice || 0) * (o.commissionRate ?? dolapCommissionRate) / 100, 0)).toFixed(0)}`;
     if (document.getElementById('statOrderCountSub')) document.getElementById('statOrderCountSub').textContent = `${orders.length} sipariş`;
     if (document.getElementById('statTotalFilamentGrams')) document.getElementById('statTotalFilamentGrams').textContent = `${materials.reduce((a, m) => a + (Number(m.stock) || 0), 0)}g`;
 }
@@ -1338,6 +1429,7 @@ document.addEventListener("DOMContentLoaded", () => {
             customerId: custId,
             customerName: custObj ? custObj.name : "Elden / Kayıtsız",
             platform: document.getElementById('newOrderPlatformSelect').value,
+            commissionRate: document.getElementById('newOrderPlatformSelect').value === 'Dolap' ? dolapCommissionRate : 0,
             cost: Number(p.costProfile || 0),
             sellPrice: !isNaN(inpPrice) ? inpPrice : Number(p.sellPrice || 0),
             status: "Beklemede"
@@ -1357,10 +1449,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (existing) {
             if (!confirm(`"${existing.name}" zaten kayıtlı (mevcut stok ${Number(existing.stock)}g). ${stockIn}g stoğa eklensin mi?`)) return;
             await db.collection('guven3d_filamentler').doc(existing.id).update({ stock: Number(existing.stock) + stockIn });
+            logStock(existing.id, existing.name, 'giriş', stockIn);
             showToast("Mevcut filamentin stoğuna eklendi!");
             return;
         }
-        await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: stockIn, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+        const ref = await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: stockIn, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+        logStock(ref.id, name, 'giriş', stockIn);
 
         showToast("Filament eklendi!");
     });
