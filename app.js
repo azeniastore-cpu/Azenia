@@ -169,6 +169,11 @@ function closeLightbox() {
 // VİTRİN SENKRONU: müşteri vitrini yalnızca güvenli alanları içeren ayrı koleksiyondan okur
 const VITRIN_COL = 'guven3d_vitrin';
 
+function visibleImagesOf(p) {
+    const hidden = Array.isArray(p.hiddenImages) ? p.hiddenImages : [];
+    return (Array.isArray(p.images) ? p.images : []).filter(u => !hidden.includes(u));
+}
+
 function vitrinPayload(p) {
     return {
         name: p.name || '',
@@ -179,8 +184,8 @@ function vitrinPayload(p) {
         category: p.category || '',
         sellPrice: Number(p.sellPrice) || 0,
         stockCount: Number(p.stockCount) || 0,
-        images: Array.isArray(p.images) ? p.images : [],
-        image: p.image || ''
+        images: visibleImagesOf(p),
+        image: visibleImagesOf(p)[0] || ''
     };
 }
 
@@ -922,7 +927,8 @@ async function saveEditConsumable() {
 
 
 let editingProductId = null;
-let editImages = [];      // düzenlenen ürünün görsel URL'leri
+let editImages = [];
+let editHidden = [];   // vitrinde gizlenecek görseller      // düzenlenen ürünün görsel URL'leri
 let editDeleteMap = {};   // görsel URL -> ImgBB silme bağlantısı
 let editRemoved = [];     // kaydetmede ImgBB'den silinecek bağlantılar
 let editAddedDel = [];    // bu oturumda eklenen görseller (vazgeçilirse silinir)
@@ -938,6 +944,7 @@ function openEditProduct(id) {
     if (!p) return;
     editingProductId = id;
     editImages = (p.images && p.images.length) ? [...p.images] : (p.image ? [p.image] : []);
+    editHidden = Array.isArray(p.hiddenImages) ? [...p.hiddenImages] : [];
     editDeleteMap = Object.fromEntries((p.imageDeleteList || []).map(x => [x.url, x.del]));
     editRemoved = [];
     editAddedDel = [];
@@ -961,16 +968,29 @@ function renderEditImages() {
         c.innerHTML = `<div class="col-span-4 text-center text-xs text-slate-500 py-4">Görsel yok</div>`;
         return;
     }
-    c.innerHTML = editImages.map((u, i) => `
-        <div class="relative aspect-square rounded-lg overflow-hidden border border-slate-700 bg-slate-950">
-            <img src="${u}" class="w-full h-full object-cover">
+    const firstVisible = editImages.findIndex(u => !editHidden.includes(u));
+    c.innerHTML = editImages.map((u, i) => {
+        const hidden = editHidden.includes(u);
+        return `
+        <div class="relative aspect-square rounded-lg overflow-hidden border ${hidden ? 'border-amber-500/60' : 'border-slate-700'} bg-slate-950">
+            <img src="${u}" class="w-full h-full object-cover ${hidden ? 'opacity-40' : ''}">
             <button type="button" onclick="removeEditImage(${i})" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 text-white text-[10px] flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-            ${i === 0 ? '<span class="absolute bottom-1 left-1 text-[9px] font-bold bg-slate-950/80 text-white px-1.5 py-0.5 rounded">Kapak</span>' : ''}
-        </div>`).join('');
+            <button type="button" onclick="toggleEditImageVisibility(${i})" class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${hidden ? 'bg-amber-500 text-slate-950' : 'bg-slate-950/80 text-white'}"><i class="fa-solid ${hidden ? 'fa-eye-slash' : 'fa-eye'}"></i> ${hidden ? 'Gizli' : 'Vitrinde'}</button>
+            ${i === firstVisible ? '<span class="absolute top-1 left-1 text-[9px] font-bold bg-slate-950/80 text-white px-1.5 py-0.5 rounded">Kapak</span>' : ''}
+        </div>`;
+    }).join('');
+}
+
+function toggleEditImageVisibility(i) {
+    const url = editImages[i];
+    if (!url) return;
+    editHidden = editHidden.includes(url) ? editHidden.filter(u => u !== url) : [...editHidden, url];
+    renderEditImages();
 }
 
 function removeEditImage(i) {
     const url = editImages[i];
+    editHidden = editHidden.filter(u => u !== editImages[i]);
     editImages.splice(i, 1);
     if (editDeleteMap[url]) {
         editRemoved.push(editDeleteMap[url]);
@@ -1030,6 +1050,7 @@ async function saveEditProduct() {
         tags: document.getElementById('editTags').value.trim(),
         description: document.getElementById('editDesc').value.trim(),
         batchQty: editBatch,
+        hiddenImages: editHidden.filter(u => editImages.includes(u)),
         family: document.getElementById('editFamily').value.trim() || name,
         color: document.getElementById('editColor').value.trim(),
         costProfile: unitCostFor(cur.reqMaterials, cur.reqConsumables, cur.time, editBatch),
