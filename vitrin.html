@@ -139,6 +139,10 @@
             });
         }
 
+                let selectedVariant = {};
+        function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function pickVariant(famEnc, id) { selectedVariant[decodeURIComponent(famEnc)] = id; renderPublicVitrin(); }
+
         function renderPublicVitrin() {
             const grid = document.getElementById('customerVitrinGrid');
             const search = (document.getElementById('vitrinSearch').value || '').toLowerCase().trim();
@@ -160,46 +164,53 @@
                 return;
             }
 
-            grid.innerHTML = filtered.map(prod => {
-                const cover = (prod.images && prod.images.length) ? prod.images[0] : prod.image;
-                const inStock = Number(prod.stockCount || 0) > 0;
-                const imgHtml = cover 
-                    ? `<img src="${cover}" class="w-full h-full object-cover">` 
+            // Aynı ürün ailesinin renkleri tek kartta toplanır
+            const groups = {};
+            filtered.forEach(p => { const key = p.family || p.name; (groups[key] = groups[key] || []).push(p); });
+
+            grid.innerHTML = Object.keys(groups).map(fam => {
+                const items = groups[fam];
+                const sel = items.find(x => x.id === selectedVariant[fam]) || items[0];
+                selectedVariant[fam] = sel.id;
+                const cover = (sel.images && sel.images.length) ? sel.images[0] : sel.image;
+                const inStock = Number(sel.stockCount || 0) > 0;
+                const imgHtml = cover
+                    ? `<img src="${cover}" class="w-full h-full object-cover">`
                     : `<div class="w-full h-full flex items-center justify-center bg-slate-900 text-slate-600"><i class="fa-solid fa-cube text-4xl"></i></div>`;
+                const chips = items.length > 1
+                    ? `<div class="flex flex-wrap gap-2">${items.map(x => `<button type="button" onclick="pickVariant('${encodeURIComponent(fam)}', '${x.id}')" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${x.id === sel.id ? 'border-indigo-400 bg-indigo-500/20 text-white' : 'border-slate-700 text-slate-300 hover:border-slate-500'}">${escHtml(x.color || x.name)}</button>`).join('')}</div>`
+                    : '';
 
                 return `
                     <div class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col justify-between">
                         <div>
                             <div class="relative h-52 bg-slate-950 overflow-hidden">
                                 ${imgHtml}
+                                <span class="absolute top-3 left-3 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-300 border border-indigo-500/30">${escHtml(sel.category || 'Genel')}</span>
                                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[11px] font-bold ${inStock ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">${inStock ? 'Stokta' : 'Tükendi'}</span>
-                                <span class="absolute top-3 left-3 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-300 border border-indigo-500/30">
-                                    ${prod.category || 'Genel'}
-                                </span>
                             </div>
                             <div class="p-4 space-y-2">
-                                <h3 class="text-base font-extrabold text-white">${prod.name}</h3>
-                                <p class="text-xs text-slate-400 line-clamp-2">${prod.description || 'Detaylı 3D baskı modeli.'}</p>
+                                <h3 class="text-base font-extrabold text-white">${escHtml(fam)}</h3>
+                                ${chips}
+                                <p class="text-xs text-slate-400 line-clamp-2">${escHtml(sel.description || 'Detaylı 3D baskı modeli.')}</p>
                             </div>
                         </div>
 
                         <div class="p-4 bg-slate-900/80 border-t border-slate-800 space-y-3">
                             <div class="flex items-center justify-between">
                                 <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Fiyat</span>
-                                <span class="text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/20">₺${Number(prod.sellPrice || 0).toFixed(0)}</span>
+                                <span class="text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/20">₺${Number(sel.sellPrice || 0).toFixed(0)}</span>
                             </div>
-
                             <div class="flex items-center gap-2">
                                 <div class="w-20 relative">
-                                    <input type="number" id="qty_${prod.id}" value="1" min="1" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-center font-bold text-white focus:outline-none focus:border-indigo-500">
+                                    <input type="number" id="qty_${sel.id}" value="1" min="1" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-center font-bold text-white focus:outline-none focus:border-indigo-500">
                                 </div>
-                                <button type="button" ${inStock ? '' : 'disabled'} onclick="addToCart('${prod.id}')" class="flex-1 ${inStock ? 'bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/20' : 'bg-slate-700 text-slate-400 cursor-not-allowed'} text-white font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-2">
+                                <button type="button" ${inStock ? '' : 'disabled'} onclick="addToCart('${sel.id}')" class="flex-1 ${inStock ? 'bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/20' : 'bg-slate-700 text-slate-400 cursor-not-allowed'} text-white font-bold text-xs py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-2">
                                     ${inStock ? '<i class="fa-solid fa-cart-plus"></i> Sepete Ekle' : 'Stokta Yok'}
                                 </button>
                             </div>
                         </div>
-                    </div>
-                `;
+                    </div>`;
             }).join('');
         }
 
