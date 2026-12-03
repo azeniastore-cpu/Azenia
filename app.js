@@ -470,6 +470,7 @@ function openProductModal(id) {
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button onclick="produceProductUnit('${p.id}'); closeProductModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl"><i class="fa-solid fa-industry"></i> +1 Üret (Stoktan Düş)</button>
+                    <button onclick="openColorVariant('${p.id}')" class="bg-fuchsia-600/20 hover:bg-fuchsia-600 text-fuchsia-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-palette"></i> Renk Ekle</button>
                     <button onclick="duplicateProduct('${p.id}')" class="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-copy"></i> Çoğalt</button>
                     <button onclick="openEditProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
                     <button onclick="deleteCatalogProduct('${p.id}'); closeProductModal()" class="bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-trash"></i> Ürünü Sil</button>
@@ -1335,6 +1336,83 @@ async function saveDolapCommission(v) {
     if (isNaN(rate) || rate < 0 || rate > 100) return showToast("Oran 0-100 arasında olmalı!", "error");
     await db.collection('guven3d_ayarlar').doc('genel').set({ dolapKomisyon: rate }, { merge: true });
     showToast("Dolap komisyonu güncellendi!");
+}
+
+let colorVariantSourceId = null;
+
+function updateVariantName(color) {
+    const fam = window.cvFamily || '';
+    document.getElementById('vName').value = color.trim() ? `${fam} - ${color.trim()}` : fam;
+}
+
+function openColorVariant(pid) {
+    const p = catalog.find(x => x.id === pid);
+    if (!p) return;
+    colorVariantSourceId = pid;
+    window.cvFamily = p.family || p.name;
+    const mats = p.reqMaterials || [];
+    const firstMat = materials.find(m => m.id === (mats[0] || {}).id);
+    document.getElementById('vMaterialList').innerHTML = materials.map(m => `<option value="${esc(m.name)}"></option>`).join('');
+    document.getElementById('vColor').value = '';
+    document.getElementById('vName').value = `${window.cvFamily} - `;
+    document.getElementById('vMaterial').value = firstMat ? firstMat.name : '';
+    document.getElementById('vWeight').value = mats[0] ? Number(mats[0].weight) : '';
+    document.getElementById('vBatch').value = p.batchQty || 1;
+    document.getElementById('vPrice').value = p.sellPrice ?? '';
+    document.getElementById('colorVariantModal').classList.remove('hidden');
+}
+
+function closeColorVariant() {
+    colorVariantSourceId = null;
+    document.getElementById('colorVariantModal')?.classList.add('hidden');
+}
+
+async function saveColorVariant() {
+    const src = catalog.find(x => x.id === colorVariantSourceId);
+    if (!src) return;
+    const color = document.getElementById('vColor').value.trim();
+    const name = document.getElementById('vName').value.trim();
+    const matName = document.getElementById('vMaterial').value.trim().toLowerCase();
+    const mat = materials.find(m => String(m.name || '').trim().toLowerCase() === matName);
+    const weight = parseFloat(document.getElementById('vWeight').value);
+    const batch = Math.max(1, parseInt(document.getElementById('vBatch').value, 10) || 1);
+    const price = parseFloat(document.getElementById('vPrice').value);
+    if (!color || !name) return showToast("Renk ve ürün adı zorunlu!", "error");
+    if (!mat) return showToast("Filament listeden seçilmeli!", "error");
+    if (!(weight > 0) || isNaN(price)) return showToast("Gramaj ve fiyat girin!", "error");
+
+    // Kaynak ürün ailesiz ise, gruplanabilmesi için ailesini de kaydet
+    const family = src.family || src.name;
+    if (!src.family) await db.collection('guven3d_urunler').doc(src.id).update({ family });
+
+    // İlk filament yeni renkteki filamentle değişir, diğerleri aynen kalır
+    const srcMats = src.reqMaterials || [];
+    const newMats = srcMats.length
+        ? srcMats.map((r, i) => i === 0 ? { id: mat.id, weight } : r)
+        : [{ id: mat.id, weight }];
+    const cons = src.reqConsumables || [];
+
+    const ref = await db.collection('guven3d_urunler').add({
+        name, family, color,
+        description: src.description || '',
+        tags: src.tags || '',
+        category: src.category || '',
+        stockCount: 0,
+        sellPrice: price,
+        time: src.time || 0,
+        images: [],
+        image: '',
+        reqMaterials: newMats,
+        reqConsumables: cons,
+        batchQty: batch,
+        costProfile: unitCostFor(newMats, cons, src.time || 0, batch),
+        modelLink: src.modelLink || '',
+        dateAdded: new Date().toISOString()
+    });
+    pendingEditId = ref.id;
+    closeColorVariant();
+    closeProductModal();
+    showToast("Renk eklendi, şimdi fotoğrafını ekleyin.");
 }
 
 async function deleteCatalogProduct(id) {
