@@ -279,6 +279,7 @@
                 <option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option>
             </select>
         </div>
+        <div class="flex justify-end"><button id="vitrinGroupBtn" type="button" onclick="toggleVitrinGroup()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 transition"></button></div>
         <div id="vitrinGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
     </section>
 
@@ -521,6 +522,8 @@
     <button class="nav-btn text-slate-400 flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold" data-tab="tabSiparisler"><i class="fa-solid fa-cart-shopping text-sm"></i>Sipariş</button>
     <button class="nav-btn text-slate-400 flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold" data-tab="tabEnvanter"><i class="fa-solid fa-boxes-stacked text-sm"></i>Stok</button>
     <button class="nav-btn text-slate-400 flex flex-col items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold" data-tab="tabMusteriler"><i class="fa-solid fa-users text-sm"></i>Müşteri</button>
+    <button class="nav-btn admin-only text-slate-400 flex flex-col items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold" data-tab="tabFinans"><i class="fa-solid fa-chart-line text-sm"></i>Finans</button>
+    <button class="nav-btn admin-only text-slate-400 flex flex-col items-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold" data-tab="tabAyarlar"><i class="fa-solid fa-gear text-sm"></i>Ayarlar</button>
 </nav>
 
 <div id="toastContainer" class="fixed top-4 right-4 z-[100001] space-y-2 pointer-events-none"></div>
