@@ -378,10 +378,63 @@ async function saveCatalogProduct() {
 }
 
 // VİTRİN VE DETAY MODALI (ZOOM + VİTRİNDEN SİPARİŞ + ADMİN SATIŞ KARNESİ)
+let vitrinGroupMode = true;
+let adminSelectedVariant = {};
+
+function toggleVitrinGroup() {
+    vitrinGroupMode = !vitrinGroupMode;
+    updateVitrinGroupBtn();
+    renderVitrin();
+}
+
+function updateVitrinGroupBtn() {
+    const b = document.getElementById('vitrinGroupBtn');
+    if (b) b.innerHTML = vitrinGroupMode
+        ? `<i class="fa-solid fa-layer-group"></i> Gruplu: Açık`
+        : `<i class="fa-solid fa-list"></i> Gruplu: Kapalı`;
+}
+
+function pickAdminVariant(famEnc, id) {
+    adminSelectedVariant[decodeURIComponent(famEnc)] = id;
+    renderVitrin();
+}
+
+function renderGroupedCards(list) {
+    const groups = {};
+    list.forEach(p => { const key = p.family || p.name; (groups[key] = groups[key] || []).push(p); });
+    return Object.keys(groups).map(fam => {
+        const items = groups[fam];
+        const sel = items.find(x => x.id === adminSelectedVariant[fam]) || items[0];
+        adminSelectedVariant[fam] = sel.id;
+        const cover = (sel.images && sel.images.length) ? sel.images[0] : (sel.image || null);
+        const imgHtml = cover
+            ? `<img src="${cover}" class="w-full h-full object-cover">`
+            : `<div class="w-full h-full flex items-center justify-center text-slate-600"><i class="fa-solid fa-cube text-3xl"></i></div>`;
+        const chips = items.length > 1
+            ? `<div class="flex flex-wrap gap-1.5 justify-center px-2 pb-2">${items.map(x => `<button type="button" onclick="event.stopPropagation(); pickAdminVariant('${encodeURIComponent(fam)}', '${x.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${x.id === sel.id ? 'border-indigo-400 bg-indigo-500/30 text-white' : 'border-slate-700 text-slate-400'}">${esc(x.color || x.name)}${Number(x.stockCount) > 0 ? '' : ' ✕'}</button>`).join('')}</div>`
+            : '';
+        const inStock = Number(sel.stockCount) > 0;
+        return `
+            <div onclick="openProductModal('${sel.id}')" class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col cursor-pointer hover:border-indigo-500/60 transition transform hover:-translate-y-1">
+                <div class="relative h-44 sm:h-52 bg-slate-950 overflow-hidden">
+                    ${imgHtml}
+                    ${sel.images && sel.images.length > 1 ? `<span class="absolute bottom-2 right-2 bg-slate-900/80 px-2 py-0.5 rounded text-[10px] text-white"><i class="fa-regular fa-images"></i> ${sel.images.length}</span>` : ''}
+                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${inStock ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">Stok: ${Number(sel.stockCount || 0)}</span>
+                </div>
+                <div class="p-3.5 text-center space-y-1">
+                    <h3 class="text-sm font-extrabold text-white truncate">${esc(fam)}</h3>
+                    ${chips}
+                    <div class="text-base font-extrabold text-emerald-400">₺${Number(sel.sellPrice || 0).toFixed(0)}</div>
+                </div>
+            </div>`;
+    }).join('');
+}
+
 function renderVitrin() {
     const grid = document.getElementById('vitrinGrid');
     if (!grid) return;
     if (document.getElementById('badgeCatalogCount')) document.getElementById('badgeCatalogCount').textContent = catalog.length;
+    updateVitrinGroupBtn();
 
     const s = (document.getElementById('vitrinSearchInput')?.value || '').toLowerCase().trim();
     const cat = document.getElementById('vitrinCategoryFilter')?.value || 'Tümü';
@@ -390,6 +443,7 @@ function renderVitrin() {
     populateOrderFormSelects();
     if (!filtered.length) { grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400">Ürün bulunamadı.</div>`; return; }
 
+    if (vitrinGroupMode) { grid.innerHTML = renderGroupedCards(filtered); return; }
     grid.innerHTML = filtered.map(p => {
         const cover = (p.images && p.images.length) ? p.images[0] : (p.image || null);
         const imgHtml = cover ? `<img src="${cover}" class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-slate-600"><i class="fa-solid fa-cube text-3xl"></i></div>`;
