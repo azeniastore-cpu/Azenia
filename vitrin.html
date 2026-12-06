@@ -143,6 +143,10 @@
         function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
         function pickVariant(famEnc, id) { selectedVariant[decodeURIComponent(famEnc)] = id; renderPublicVitrin(); }
 
+        function isNewItem(p) {
+            return !!p.dateAdded && (Date.now() - new Date(p.dateAdded).getTime()) < 7 * 86400000;
+        }
+
         function renderPublicVitrin() {
             const grid = document.getElementById('customerVitrinGrid');
             const search = (document.getElementById('vitrinSearch').value || '').toLowerCase().trim();
@@ -188,6 +192,7 @@
                                 ${imgHtml}
                                 <span class="absolute top-3 left-3 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-300 border border-indigo-500/30">${escHtml(sel.category || 'Genel')}</span>
                                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[11px] font-bold ${inStock ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">${inStock ? 'Stokta' : 'Tükendi'}</span>
+                                ${isNewItem(sel) ? '<span class="absolute bottom-3 left-3 bg-indigo-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg">YENİ</span>' : ''}
                             </div>
                             <div class="p-4 space-y-2">
                                 <h3 class="text-base font-extrabold text-white">${escHtml(fam)}</h3>
