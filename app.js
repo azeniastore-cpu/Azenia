@@ -221,7 +221,11 @@ function vitrinPayload(p) {
     };
 }
 
+// Yardımcı parçalar (vida, mıknatıs vb.) satılmaz, müşteri vitrinine gönderilmez
+const INTERNAL_CATEGORY = 'Aparat/Yedek Parça';
+
 function vitrinYaz(p) {
+    if (p.category === INTERNAL_CATEGORY) return vitrinSil(p.id);
     return db.collection(VITRIN_COL).doc(p.id).set(vitrinPayload(p)).catch(e => console.error('Vitrin yazılamadı:', e));
 }
 
