@@ -169,6 +169,37 @@ function closeLightbox() {
 // VİTRİN SENKRONU: müşteri vitrini yalnızca güvenli alanları içeren ayrı koleksiyondan okur
 const VITRIN_COL = 'guven3d_vitrin';
 
+const NEW_PRODUCT_DAYS = 7;
+
+function isNewProduct(p) {
+    return !!p.dateAdded && (Date.now() - new Date(p.dateAdded).getTime()) < NEW_PRODUCT_DAYS * 86400000;
+}
+
+function sortProducts(list) {
+    const mode = document.getElementById('vitrinSort')?.value || 'new';
+    const t = p => p.dateAdded ? new Date(p.dateAdded).getTime() : 0;
+    const cmp = {
+        new: (a, b) => t(b) - t(a),
+        old: (a, b) => t(a) - t(b),
+        name: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'),
+        priceAsc: (a, b) => Number(a.sellPrice || 0) - Number(b.sellPrice || 0),
+        priceDesc: (a, b) => Number(b.sellPrice || 0) - Number(a.sellPrice || 0)
+    }[mode] || ((a, b) => t(b) - t(a));
+    list.sort(cmp);
+}
+
+function sortMaterials(list) {
+    const mode = document.getElementById('filterMatSort')?.value || 'new';
+    const t = m => m.dateAdded ? new Date(m.dateAdded).getTime() : 0;
+    const cmp = {
+        new: (a, b) => t(b) - t(a),
+        old: (a, b) => t(a) - t(b),
+        name: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr'),
+        stock: (a, b) => Number(a.stock || 0) - Number(b.stock || 0)
+    }[mode] || ((a, b) => t(b) - t(a));
+    list.sort(cmp);
+}
+
 function visibleImagesOf(p) {
     const hidden = Array.isArray(p.hiddenImages) ? p.hiddenImages : [];
     return (Array.isArray(p.images) ? p.images : []).filter(u => !hidden.includes(u));
@@ -178,6 +209,7 @@ function vitrinPayload(p) {
     return {
         name: p.name || '',
         family: p.family || p.name || '',
+        dateAdded: p.dateAdded || '',
         color: p.color || '',
         description: p.description || '',
         tags: p.tags || '',
@@ -298,28 +330,30 @@ function navSwitch(tabId) {
 function renderReqMaterialRows() {
     const c = document.getElementById('reqMaterialsList');
     if (!c) return;
-    c.innerHTML = tempReqMaterials.map((r, i) => `
+    c.innerHTML = tempReqMaterials.map((r, i) => {
+        const m = materials.find(x => x.id === r.id);
+        return `
         <div class="flex items-center gap-2">
-            <select class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqMaterials[${i}].id=this.value; calculateCurrentRecipeCost()">
-                ${materials.map(m => `<option value="${m.id}" ${m.id === r.id ? 'selected' : ''}>${m.name} (${m.stock}g)</option>`).join('')}
-            </select>
+            <input readonly onclick="openPicker('mat', this)" data-row="${i}" value="${m ? esc(m.name) : ''}" placeholder="Filament seç..." class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
             <input type="number" class="w-20 shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.weight}" oninput="tempReqMaterials[${i}].weight=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
             <button type="button" onclick="tempReqMaterials.splice(${i},1); renderReqMaterialRows()" class="shrink-0 bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
-        </div>`).join('');
+        </div>`;
+    }).join('');
     calculateCurrentRecipeCost();
 }
 
 function renderReqConsumablesRows() {
     const c = document.getElementById('reqConsumablesList');
     if (!c) return;
-    c.innerHTML = tempReqConsumables.map((r, i) => `
+    c.innerHTML = tempReqConsumables.map((r, i) => {
+        const m = consumables.find(x => x.id === r.id);
+        return `
         <div class="flex items-center gap-2">
-            <select class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" onchange="tempReqConsumables[${i}].id=this.value; calculateCurrentRecipeCost()">
-                ${consumables.map(m => `<option value="${m.id}" ${m.id === r.id ? 'selected' : ''}>${m.name} (₺${Number(m.unitPrice||0).toFixed(2)})</option>`).join('')}
-            </select>
+            <input readonly onclick="openPicker('con', this)" data-row="${i}" value="${m ? esc(m.name) : ''}" placeholder="Malzeme seç..." class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
             <input type="number" class="w-20 shrink-0 bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white" value="${r.qty}" oninput="tempReqConsumables[${i}].qty=parseFloat(this.value)||0; calculateCurrentRecipeCost()">
             <button type="button" onclick="tempReqConsumables.splice(${i},1); renderReqConsumablesRows()" class="shrink-0 bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
-        </div>`).join('');
+        </div>`;
+    }).join('');
     calculateCurrentRecipeCost();
 }
 
@@ -423,6 +457,7 @@ function renderGroupedCards(list) {
             <div onclick="openProductModal('${sel.id}')" class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col cursor-pointer hover:border-indigo-500/60 transition transform hover:-translate-y-1">
                 <div class="relative h-44 sm:h-52 bg-slate-950 overflow-hidden">
                     ${imgHtml}
+                    ${isNewProduct(sel) ? '<span class="absolute top-2 left-2 bg-indigo-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-lg">YENİ</span>' : ''}
                     ${sel.images && sel.images.length > 1 ? `<span class="absolute bottom-2 right-2 bg-slate-900/80 px-2 py-0.5 rounded text-[10px] text-white"><i class="fa-regular fa-images"></i> ${sel.images.length}</span>` : ''}
                     <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${inStock ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">Stok: ${Number(sel.stockCount || 0)}</span>
                 </div>
@@ -445,6 +480,7 @@ function renderVitrin() {
     const cat = document.getElementById('vitrinCategoryFilter')?.value || 'Tümü';
     const filtered = catalog.filter(i => (cat === 'Tümü' || i.category === cat) && (!s || i.name.toLowerCase().includes(s) || (i.tags && i.tags.toLowerCase().includes(s))));
 
+    sortProducts(filtered);
     populateOrderFormSelects();
     if (!filtered.length) { grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400">Ürün bulunamadı.</div>`; return; }
 
@@ -456,6 +492,7 @@ function renderVitrin() {
             <div onclick="openProductModal('${p.id}')" class="glass-card rounded-2xl overflow-hidden border border-slate-800 flex flex-col cursor-pointer hover:border-indigo-500/60 transition transform hover:-translate-y-1">
                 <div class="relative h-44 sm:h-52 bg-slate-950 overflow-hidden">
                     ${imgHtml}
+                    ${isNewProduct(p) ? '<span class="absolute top-2 left-2 bg-indigo-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-lg">YENİ</span>' : ''}
                     ${p.images && p.images.length > 1 ? `<span class="absolute bottom-2 right-2 bg-slate-900/80 px-2 py-0.5 rounded text-[10px] text-white"><i class="fa-regular fa-images"></i> ${p.images.length}</span>` : ''}
                     <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${Number(p.stockCount) > 0 ? 'bg-emerald-500/90 text-slate-950' : 'bg-rose-600/90 text-white'}">Stok: ${Number(p.stockCount || 0)}</span>
                 </div>
@@ -814,6 +851,7 @@ function renderMaterials() {
     const cf = cSel.value;
 
     const filtered = inSeries.filter(m => cf === "Tümü" || m.color === cf);
+    sortMaterials(filtered);
     c.innerHTML = filtered.map(m => `
         <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
             <div class="flex justify-between items-start mb-2">
@@ -1457,6 +1495,12 @@ function pickItem(id) {
         pickerTarget.value = x.name;
         pickerTarget.dataset.id = x.id;
         pickerTarget.dispatchEvent(new Event('change'));
+        if (pickerTarget.dataset.row !== undefined) {
+            const arr = pickerKind === 'mat' ? tempReqMaterials : tempReqConsumables;
+            const idx = Number(pickerTarget.dataset.row);
+            if (arr[idx]) arr[idx].id = x.id;
+            calculateCurrentRecipeCost();
+        }
     }
     closePicker();
 }
@@ -1655,7 +1699,7 @@ document.addEventListener("DOMContentLoaded", () => {
             showToast("Mevcut filamentin stoğuna eklendi!");
             return;
         }
-        const ref = await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: stockIn, price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
+        const ref = await db.collection('guven3d_filamentler').add({ brand: b, series: s, type: t, color: c, name, stock: stockIn, dateAdded: new Date().toISOString(), price: parseFloat(document.getElementById('newMatPrice').value) || 650 });
         logStock(ref.id, name, 'giriş', stockIn);
 
         showToast("Filament eklendi!");
