@@ -177,7 +177,7 @@
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Renk</label><input type="text" id="editColor" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             </div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label><input type="number" id="editBatch" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
-            <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option></select></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Etiketler</label><input type="text" id="editTags" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Açıklama</label><textarea id="editDesc" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></textarea></div>
         </div>
@@ -276,7 +276,7 @@
                 <option value="Biblo/Figür">Biblo/Figür</option>
                 <option value="Anahtarlık">Anahtarlık</option>
                 <option value="Dekorasyon">Dekorasyon</option>
-                <option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option>
+                
             </select>
         </div>
         <div class="flex justify-end gap-2 flex-wrap"><select id="vitrinSort" onchange="renderVitrin()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"><option value="new">Son eklenen</option><option value="old">İlk eklenen</option><option value="name">Ad (A-Z)</option><option value="priceAsc">Fiyat (artan)</option><option value="priceDesc">Fiyat (azalan)</option></select><button id="vitrinGroupBtn" type="button" onclick="toggleVitrinGroup()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 transition"></button></div>
@@ -307,7 +307,7 @@
                         <div><label class="block text-xs font-bold text-slate-300 mb-1">Renk</label><input type="text" id="prodColor" placeholder="Kırmızı" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
-                        <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="prodCategory" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option><option value="Aparat/Yedek Parça">Aparat/Yedek Parça</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="prodCategory" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option></select></div>
                         <div><label class="block text-xs font-bold text-slate-300 mb-1">Başlangıç Stok</label><input type="number" id="prodStockCount" value="0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></div>
                     </div>
                     <div><label class="block text-xs font-bold text-slate-300 mb-1">Açıklama</label><textarea id="prodDesc" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white"></textarea></div>
