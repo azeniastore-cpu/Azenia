@@ -169,13 +169,25 @@
         <div class="space-y-3">
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Adı *</label><input type="text" id="editName" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div class="grid grid-cols-2 gap-3">
-                <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış Fiyatı (₺) *</label><input type="number" id="editPrice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-sky-500"></div>
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Dükkan Fiyatı (₺) *</label><input type="number" id="editPrice" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-emerald-400 focus:outline-none focus:border-sky-500"></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Stok Adedi</label><input type="number" id="editStock" min="0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-sky-400 mb-1">Dolap Fiyatı (₺)</label>
+                <input type="number" id="editDolapPrice" class="w-full bg-slate-950 border border-sky-500/50 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-300">Ek paketler (ör. 6'lı, 10'lu)</span>
+                    <button type="button" onclick="addExtraPack('edit')" class="text-[10px] bg-emerald-600/20 text-emerald-300 px-2 py-1 rounded-lg">+ Paket ekle</button>
+                </div>
+                <div id="editExtraPacks" class="space-y-2"></div>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün Ailesi</label><input type="text" id="editFamily" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Renk</label><input type="text" id="editColor" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             </div>
+            <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış paketi adedi</label><input type="number" id="editPack" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label><input type="number" id="editBatch" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label><select id="editCategory" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="Hediyelik">Hediyelik</option><option value="Biblo/Figür">Biblo/Figür</option><option value="Anahtarlık">Anahtarlık</option><option value="Dekorasyon">Dekorasyon</option></select></div>
             <div><label class="block text-xs font-bold text-slate-300 mb-1">Etiketler</label><input type="text" id="editTags" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500"></div>
@@ -327,6 +339,19 @@
                             <div id="reqConsumablesList" class="space-y-2"></div>
                         </div>
                         <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1">Paket adedi (ana paket)</label>
+                            <input type="number" id="prodPackSize" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                            <p class="text-[10px] text-slate-500 mt-1">Tek parça satıyorsanız 1, 10'lu paket satıyorsanız 10 yazın. Maliyet paket başına hesaplanır.</p>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-300">Ek paketler (ör. 6'lı, 10'lu)</span>
+                                <button type="button" onclick="addExtraPack('add')" class="text-[10px] bg-emerald-600/20 text-emerald-300 px-2 py-1 rounded-lg">+ Paket ekle</button>
+                            </div>
+                            <div id="addExtraPacks" class="space-y-2"></div>
+                            <p class="text-[10px] text-slate-500">Her paket için ayrı dükkan ve Dolap fiyatı girin. Stok parça olarak ortak tutulur.</p>
+                        </div>
+                        <div>
                             <label class="block text-xs font-bold text-slate-300 mb-1">Bu baskıdaki toplam adet (toplu basım)</label>
                             <input type="number" id="prodBatchQty" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
                             <p class="text-[10px] text-slate-500 mt-1">Gramaj, sarf ve süre bu adetin toplamı olarak girilir. Birim maliyet otomatik bölünür.</p>
@@ -346,8 +371,15 @@
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                             <div>
-                                <label class="block text-xs font-bold text-emerald-400 mb-1">Satış Fiyatı (₺) *</label>
+                                <label class="block text-xs font-bold text-emerald-400 mb-1">Dükkan Fiyatı (₺) *</label>
                                 <input type="number" id="prodFinalPrice" class="w-full bg-slate-950 border border-emerald-500/50 rounded-xl px-3 py-2 text-base font-extrabold text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-sky-400 mb-1">Dolap Fiyatı (₺)</label>
+                                <div class="flex gap-1.5">
+                                    <input type="number" id="prodDolapPrice" class="w-full bg-slate-950 border border-sky-500/50 rounded-xl px-3 py-2 text-base font-extrabold text-white">
+                                    <button type="button" onclick="suggestDolapPrice()" class="shrink-0 bg-sky-600/30 text-sky-200 text-[11px] font-bold px-2.5 rounded-xl">Öner</button>
+                                </div>
                             </div>
                             <div class="flex items-end gap-1.5">
                                 <button type="button" id="calcPrice2xBtn" class="flex-1 bg-slate-800 text-xs font-bold py-2.5 rounded-xl text-slate-200">2x</button>
@@ -382,8 +414,9 @@
             </div>
 
             <!-- Manuel Sipariş Oluşturma -->
-            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Ürün</label><select id="newOrderProductSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select></div>
+                <div><label class="block text-xs font-bold text-slate-300 mb-1">Paket</label><select id="newOrderPackSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Müşteri</label><select id="newOrderCustomerSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Platform</label><select id="newOrderPlatformSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"><option>Elden</option><option>Dolap</option><option>N11</option><option>Shopier</option><option>Instagram</option><option>Trendyol</option></select></div>
                 <div><label class="block text-xs font-bold text-slate-300 mb-1">Satış Fiyatı (₺)</label><input type="number" id="newOrderPriceInput" placeholder="Otomatik" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></div>
@@ -501,6 +534,18 @@
                             <input type="number" id="dolapCommission" min="0" max="100" step="0.5" onchange="saveDolapCommission(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
                             <span class="text-sm text-slate-300">%</span>
                         </div>
+                        <div class="grid grid-cols-2 gap-2 mt-3">
+                            <div><label class="block text-[11px] text-slate-400 mb-1">Kargo (₺)</label><input type="number" id="dolapKargo" min="0" step="any" onchange="saveDolapSetting('dolapKargo', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></div>
+                            <div><label class="block text-[11px] text-slate-400 mb-1">Koli (₺)</label><input type="number" id="dolapKoli" min="0" step="any" onchange="saveDolapSetting('dolapKoli', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
+                        <h3 class="text-sm font-bold text-white mb-2">Müşteri Vitrininde Gösterilecek Fiyat</h3>
+                        <p class="text-[11px] text-slate-400 mb-3">Admin panelinde iki fiyat da görünür. Müşterinin göreceği fiyatı burada seçin.</p>
+                        <select id="vitrinFiyatModu" onchange="saveVitrinFiyatModu(this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                            <option value="dukkan">Dükkan fiyatı</option>
+                            <option value="dolap">Dolap fiyatı</option>
+                        </select>
                     </div>
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4">
                         <h3 class="text-sm font-bold text-white mb-2">Vitrin WhatsApp Yönlendirmesi</h3>
