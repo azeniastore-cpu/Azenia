@@ -147,6 +147,26 @@
             return !!p.dateAdded && (Date.now() - new Date(p.dateAdded).getTime()) < 7 * 86400000;
         }
 
+        let vitrinFiyatModu = 'dukkan';
+        let selectedPack = {};
+        function packsOf(p) {
+            return (Array.isArray(p.packOptions) && p.packOptions.length)
+                ? p.packOptions
+                : [{ size: Number(p.packSize) || 1, price: Number(p.sellPrice) || 0, dolapPrice: Number(p.dolapPrice) || 0 }];
+        }
+        function optOf(p, size) {
+            const list = packsOf(p);
+            return list.find(o => Number(o.size) === Number(size)) || list[0];
+        }
+        function fiyatOf(p, size) {
+            const o = optOf(p, size);
+            return (vitrinFiyatModu === 'dolap' && Number(o.dolapPrice) > 0) ? Number(o.dolapPrice) : Number(o.price || 0);
+        }
+        function pickPack(id, size) {
+            selectedPack[id] = size;
+            renderPublicVitrin();
+        }
+
         function renderPublicVitrin() {
             const grid = document.getElementById('customerVitrinGrid');
             const search = (document.getElementById('vitrinSearch').value || '').toLowerCase().trim();
@@ -177,7 +197,13 @@
                 const sel = items.find(x => x.id === selectedVariant[fam]) || items[0];
                 selectedVariant[fam] = sel.id;
                 const cover = (sel.images && sel.images.length) ? sel.images[0] : sel.image;
-                const inStock = Number(sel.stockCount || 0) > 0;
+                const packs = packsOf(sel);
+                const pack = (selectedPack[sel.id] && packs.some(o => o.size === selectedPack[sel.id])) ? selectedPack[sel.id] : packs[0].size;
+                selectedPack[sel.id] = pack;
+                const packChips = packs.length > 1
+                    ? `<div class="flex flex-wrap gap-2 pt-1">${packs.map(o => `<button type="button" onclick="pickPack('${sel.id}', ${o.size})" class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${o.size === pack ? 'border-emerald-400 bg-emerald-500/20 text-white' : 'border-slate-700 text-slate-300 hover:border-slate-500'}">${o.size === 1 ? 'Tek' : o.size + "'lu"} • ₺${fiyatOf(sel, o.size).toFixed(0)}</button>`).join('')}</div>`
+                    : '';
+                const inStock = Number(sel.stockCount || 0) >= pack;
                 const imgHtml = cover
                     ? `<img src="${cover}" class="w-full h-full object-cover">`
                     : `<div class="w-full h-full flex items-center justify-center bg-slate-900 text-slate-600"><i class="fa-solid fa-cube text-4xl"></i></div>`;
@@ -196,15 +222,15 @@
                             </div>
                             <div class="p-4 space-y-2">
                                 <h3 class="text-base font-extrabold text-white">${escHtml(fam)}</h3>
-                                ${chips}
+                                ${chips}${packChips}
                                 <p class="text-xs text-slate-400 line-clamp-2">${escHtml(sel.description || 'Detaylı 3D baskı modeli.')}</p>
                             </div>
                         </div>
 
                         <div class="p-4 bg-slate-900/80 border-t border-slate-800 space-y-3">
                             <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Fiyat</span>
-                                <span class="text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/20">₺${Number(sel.sellPrice || 0).toFixed(0)}</span>
+                                <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">Fiyat${pack > 1 ? ` (${pack}'lu paket)` : ''}</span>
+                                <span class="text-xl font-extrabold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/20">₺${fiyatOf(sel, pack).toFixed(0)}</span>
                             </div>
                             <div class="flex items-center gap-2">
                                 <div class="w-20 relative">
@@ -221,18 +247,17 @@
 
         function addToCart(id) {
             const prod = publicCatalog.find(p => p.id === id);
-            if (prod && Number(prod.stockCount || 0) <= 0) { showToast("Bu ürün şu an stokta yok."); return; }
             if (!prod) return;
+            const size = selectedPack[id] || packsOf(prod)[0].size;
+            if (Number(prod.stockCount || 0) < size) { showToast("Bu paket için yeterli stok yok."); return; }
             const qtyInput = document.getElementById(`qty_${id}`);
             const qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
-            const price = Number(prod.sellPrice || 0);
-
-            const existing = cart.find(item => item.id === id);
+            const price = fiyatOf(prod, size);
+            const existing = cart.find(item => item.id === id && item.pack === size);
             if (existing) existing.qty += qty;
-            else cart.push({ id, name: prod.name, price, qty });
-
+            else cart.push({ id, name: prod.name, pack: size, price, qty });
             updateCartUI();
-            showToast(`${prod.name} (${qty} adet) sepete eklendi!`);
+            showToast(`${prod.name} (${qty} paket) sepete eklendi!`);
         }
 
         function updateCartUI() {
@@ -260,7 +285,7 @@
             list.innerHTML = cart.map((item, idx) => `
                 <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
                     <div>
-                        <div class="text-sm font-bold text-white">${item.name}</div>
+                        <div class="text-sm font-bold text-white">${item.name}${item.pack > 1 ? ` (${item.pack}'lu paket)` : ''}</div>
                         <div class="text-xs text-slate-400">${item.qty} adet x ₺${item.price} = <strong class="text-emerald-400">₺${item.qty * item.price}</strong></div>
                     </div>
                     <button onclick="removeFromCart(${idx})" class="text-rose-400 hover:text-rose-300 text-xs px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20">
@@ -284,7 +309,7 @@
             if (cart.length === 0) { showToast("Sepetiniz boş!"); return; }
             const custName = (document.getElementById('custName')?.value || '').trim();
             const custPhone = (document.getElementById('custPhone')?.value || '').trim();
-            const items = cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty }));
+            const items = cart.map(i => ({ id: i.id, name: i.name, pack: i.pack, price: i.price, qty: i.qty }));
             const total = items.reduce((a, i) => a + i.price * i.qty, 0);
             try {
                 await db.collection('siparis_talepleri').add({
@@ -315,6 +340,11 @@
 
         document.getElementById('vitrinSearch').addEventListener('input', renderPublicVitrin);
         document.getElementById('vitrinCat').addEventListener('change', renderPublicVitrin);
+
+        db.collection('guven3d_ayarlar').doc('genel').get().then(d => {
+            if (d.exists && d.data().vitrinFiyatModu) vitrinFiyatModu = d.data().vitrinFiyatModu;
+            renderPublicVitrin();
+        }).catch(() => {});
 
         loadPublicCatalog();
     </script>
