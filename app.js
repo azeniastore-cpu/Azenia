@@ -215,6 +215,9 @@ function vitrinPayload(p) {
         tags: p.tags || '',
         category: p.category || '',
         sellPrice: Number(p.sellPrice) || 0,
+        packSize: Number(p.packSize) || 1,
+        packOptions: packOptionsOf(p).map(o => ({ size: Number(o.size) || 1, price: Number(o.price) || 0, dolapPrice: Number(o.dolapPrice) || 0 })),
+        dolapPrice: Number(p.dolapPrice) || 0,
         stockCount: Number(p.stockCount) || 0,
         images: visibleImagesOf(p),
         image: visibleImagesOf(p)[0] || ''
@@ -269,6 +272,13 @@ function initApp() {
             db.collection('guven3d_ayarlar').doc('genel').onSnapshot(d => {
                 whatsappAktif = !!(d.exists && d.data().whatsappBildirim);
                 dolapCommissionRate = Number(d.exists && d.data().dolapKomisyon != null ? d.data().dolapKomisyon : 15);
+                dolapKargoRate = Number(d.exists && d.data().dolapKargo != null ? d.data().dolapKargo : 0);
+                dolapKoliRate = Number(d.exists && d.data().dolapKoli != null ? d.data().dolapKoli : 0);
+                vitrinFiyatModu = (d.exists && d.data().vitrinFiyatModu) || 'dukkan';
+                const kg = document.getElementById('dolapKargo'); if (kg && document.activeElement !== kg) kg.value = dolapKargoRate;
+                const kl = document.getElementById('dolapKoli'); if (kl && document.activeElement !== kl) kl.value = dolapKoliRate;
+                const fm = document.getElementById('vitrinFiyatModu'); if (fm) fm.value = vitrinFiyatModu;
+                renderVitrin();
                 const dc = document.getElementById('dolapCommission');
                 if (dc && document.activeElement !== dc) dc.value = dolapCommissionRate;
                 const t = document.getElementById('whatsappToggle');
@@ -361,12 +371,80 @@ function renderReqConsumablesRows() {
     calculateCurrentRecipeCost();
 }
 
-function unitCostFor(reqMats, reqCons, time, batch) {
+function unitCostFor(reqMats, reqCons, time, batch, pack = 1) {
     let cost = 0;
     (reqMats || []).forEach(r => { const m = materials.find(x => x.id === r.id); if (m) cost += (Number(r.weight) || 0) * (Number(m.price) / 1000); });
     (reqCons || []).forEach(r => { const c = consumables.find(x => x.id === r.id); if (c) cost += (Number(r.qty) || 0) * Number(c.unitPrice || 0); });
     cost += (Number(time) || 0) * settings.hourlyRate;
-    return Number((cost / Math.max(1, Number(batch) || 1)).toFixed(4));
+    return Number((cost / Math.max(1, Number(batch) || 1) * Math.max(1, Number(pack) || 1)).toFixed(4));
+}
+
+function packSzNow() {
+    return Math.max(1, parseInt(document.getElementById('prodPackSize')?.value, 10) || 1);
+}
+
+function packOptionsOf(p) {
+    return (Array.isArray(p.packOptions) && p.packOptions.length)
+        ? p.packOptions
+        : [{ size: Number(p.packSize) || 1, price: Number(p.sellPrice) || 0, dolapPrice: Number(p.dolapPrice) || 0 }];
+}
+
+function optionOf(p, size) {
+    const list = packOptionsOf(p);
+    return list.find(o => Number(o.size) === Number(size)) || list[0];
+}
+
+// Parça başına maliyet (eski ürünlerde costProfile paket çarpanlı tutulmuştu)
+function pieceCostOf(p) {
+    if (p.pieceCost != null) return Number(p.pieceCost);
+    return Number(p.costProfile || 0) / Math.max(1, Number(p.packSize) || 1);
+}
+
+const extraPacks = { add: [], edit: [] };
+
+function renderExtraPacks(kind) {
+    const c = document.getElementById(kind === 'add' ? 'addExtraPacks' : 'editExtraPacks');
+    if (!c) return;
+    c.innerHTML = extraPacks[kind].map((r, i) => `
+        <div class="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+            <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Adet</label><input type="number" min="1" value="${r.size}" oninput="updateExtraPack('${kind}', ${i}, 'size', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></div>
+            <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Dükkan ₺</label><input type="number" value="${r.price}" oninput="updateExtraPack('${kind}', ${i}, 'price', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></div>
+            <div><label class="block text-[10px] font-bold text-slate-400 mb-1">Dolap ₺</label><input type="number" value="${r.dolapPrice}" oninput="updateExtraPack('${kind}', ${i}, 'dolapPrice', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"></div>
+            <button type="button" onclick="removeExtraPack('${kind}', ${i})" class="bg-rose-600/20 text-rose-300 px-2.5 py-2 rounded-lg text-xs"><i class="fa-solid fa-trash"></i></button>
+        </div>`).join('');
+}
+
+function addExtraPack(kind) {
+    extraPacks[kind].push({ size: 10, price: 0, dolapPrice: 0 });
+    renderExtraPacks(kind);
+}
+
+function updateExtraPack(kind, i, field, v) {
+    extraPacks[kind][i][field] = field === 'size' ? (parseInt(v, 10) || 1) : (parseFloat(v) || 0);
+}
+
+function removeExtraPack(kind, i) {
+    extraPacks[kind].splice(i, 1);
+    renderExtraPacks(kind);
+}
+
+// İlk paket (ana alanlar) + ek paketler, adede göre sıralı ve tekrarsız
+function readPacks(kind, size1, price1, dolap1) {
+    const first = { size: Math.max(1, parseInt(size1, 10) || 1), price: Number(price1) || 0, dolapPrice: Number(dolap1) || 0 };
+    const rest = extraPacks[kind].map(r => ({ size: Math.max(1, parseInt(r.size, 10) || 1), price: Number(r.price) || 0, dolapPrice: Number(r.dolapPrice) || 0 }));
+    const all = [first, ...rest];
+    return all.filter((o, i) => all.findIndex(x => x.size === o.size) === i).sort((a, b) => a.size - b.size);
+}
+
+function populateNewOrderPack() {
+    const sel = document.getElementById('newOrderPackSelect');
+    const pSel = document.getElementById('newOrderProductSelect');
+    if (!sel || !pSel) return;
+    const p = catalog.find(x => x.id === pSel.value);
+    if (!p) { sel.innerHTML = ''; return; }
+    const keep = sel.value;
+    sel.innerHTML = packOptionsOf(p).map(o => `<option value="${o.size}">${o.size === 1 ? 'Tek parça' : o.size + "'lu paket"} • ₺${Number(o.price).toFixed(0)}</option>`).join('');
+    if (packOptionsOf(p).some(o => String(o.size) === keep)) sel.value = keep;
 }
 
 function calculateCurrentRecipeCost() {
@@ -388,6 +466,9 @@ async function saveCatalogProduct() {
 
     const h = parseFloat(document.getElementById('prodPrintTime').value) || 0;
     const m = parseFloat(document.getElementById('prodPrintTimeMin').value) || 0;
+    const packs = readPacks('add', document.getElementById('prodPackSize').value, price, document.getElementById('prodDolapPrice').value);
+    const primary = packs[0];
+    const pieceCost = calculateCurrentRecipeCost();
 
     await db.collection('guven3d_urunler').add({
         name,
@@ -397,26 +478,33 @@ async function saveCatalogProduct() {
         tags: document.getElementById('prodTags').value.trim(),
         category: document.getElementById('prodCategory').value,
         stockCount: parseInt(document.getElementById('prodStockCount').value, 10) || 0,
-        sellPrice: price,
+        sellPrice: primary.price,
+        dolapPrice: primary.dolapPrice,
+        packSize: primary.size,
+        packOptions: packs,
         time: h + (m / 60),
+        batchQty: Math.max(1, parseInt(document.getElementById('prodBatchQty')?.value, 10) || 1),
         images: currentUploadedImages.length ? [...currentUploadedImages] : [],
         image: currentUploadedImages[0] || "",
         imageDeleteList: currentUploadedImages.filter(u => pendingDeleteMap[u]).map(u => ({ url: u, del: pendingDeleteMap[u] })),
         reqMaterials: tempReqMaterials.filter(i => i.id && Number(i.weight) > 0),
         reqConsumables: tempReqConsumables.filter(i => i.id && Number(i.qty) > 0),
-        costProfile: calculateCurrentRecipeCost(),
-        batchQty: Math.max(1, parseInt(document.getElementById('prodBatchQty')?.value, 10) || 1),
+        pieceCost,
+        costProfile: Number((pieceCost * primary.size).toFixed(4)),
         modelLink: document.getElementById('prodModelLink')?.value.trim() || "",
         dateAdded: new Date().toISOString()
     });
 
     showToast("Ürün kaydedildi!");
     currentUploadedImages = [];
-    document.getElementById('imgPreviewContainer').innerHTML = '';
     pendingDeleteMap = {};
+    document.getElementById('imgPreviewContainer').innerHTML = '';
     document.getElementById('prodName').value = '';
     document.getElementById('prodDesc').value = '';
     document.getElementById('prodFinalPrice').value = '';
+    document.getElementById('prodDolapPrice').value = '';
+    extraPacks.add = [];
+    renderExtraPacks('add');
     navSwitch('tabVitrin');
 }
 
@@ -468,7 +556,7 @@ function renderGroupedCards(list) {
                 <div class="p-3.5 text-center space-y-1">
                     <h3 class="text-sm font-extrabold text-white truncate">${esc(fam)}</h3>
                     ${chips}
-                    <div class="text-base font-extrabold text-emerald-400">₺${Number(sel.sellPrice || 0).toFixed(0)}</div>
+                    <div class="text-[11px] font-bold">${priceLine(sel)}</div>
                 </div>
             </div>`;
     }).join('');
@@ -502,7 +590,7 @@ function renderVitrin() {
                 </div>
                 <div class="p-3.5 text-center">
                     <h3 class="text-sm font-extrabold text-white truncate">${p.name}</h3>
-                    <div class="text-base font-extrabold text-emerald-400 mt-1">₺${Number(p.sellPrice || 0).toFixed(0)}</div>
+                    <div class="text-[11px] font-bold mt-1">${priceLine(p)}</div>
                 </div>
             </div>`;
     }).join('');
@@ -533,7 +621,8 @@ function openProductModal(id) {
             <div class="text-xs font-bold text-emerald-400 flex items-center gap-1.5"><i class="fa-solid fa-cart-plus"></i> Vitrinden Hızlı Sipariş Oluştur</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select id="modalOrderCustomer" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">${custOptions}</select>
-                <select id="modalOrderPlatform" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"><option>Elden</option><option>Dolap</option><option>N11</option><option>Shopier</option><option>Instagram</option></select>
+                <select id="modalOrderPack" onchange="syncOrderPrice('${p.id}')" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">${packOptionsOf(p).map(o => `<option value="${o.size}">${o.size === 1 ? 'Tek parça' : o.size + "'lu paket"}</option>`).join('')}</select>
+                <select id="modalOrderPlatform" onchange="syncOrderPrice('${p.id}')" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"><option>Elden</option><option>Dolap</option><option>N11</option><option>Shopier</option><option>Instagram</option></select>
                 <input type="number" id="modalOrderPrice" value="${p.sellPrice}" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white font-bold">
             </div>
             <button onclick="orderFromModal('${p.id}')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-check"></i> Siparişi Ver (Siparişler Ekranına Gönder)</button>
@@ -570,6 +659,7 @@ function openProductModal(id) {
                 <div class="flex flex-wrap gap-1.5">${reqMats} ${reqCons}</div>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button onclick="produceProductUnit('${p.id}'); closeProductModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl"><i class="fa-solid fa-industry"></i> +1 Üret (Stoktan Düş)</button>
+                    <button onclick="produceBatchPrompt('${p.id}'); closeProductModal()" class="bg-indigo-600/30 hover:bg-indigo-600 text-indigo-200 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-layer-group"></i> Toplu Üret</button>
                     <button onclick="openColorVariant('${p.id}')" class="bg-fuchsia-600/20 hover:bg-fuchsia-600 text-fuchsia-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-palette"></i> Renk Ekle</button>
                     <button onclick="duplicateProduct('${p.id}')" class="bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-copy"></i> Çoğalt</button>
                     <button onclick="openEditProduct('${p.id}')" class="bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white font-bold text-xs py-2.5 rounded-xl transition"><i class="fa-solid fa-pen"></i> Fiyat / Stok Düzenle</button>
@@ -605,7 +695,7 @@ function openProductModal(id) {
                     <h2 class="text-xl font-extrabold text-white">${p.name}</h2>
                     <span class="text-xs text-slate-400">${p.category || ''} • Hazır Stok: <strong class="${Number(p.stockCount) > 0 ? 'text-emerald-400' : 'text-rose-400'}">${p.stockCount || 0}</strong></span>
                 </div>
-                <span class="text-2xl font-extrabold text-emerald-400">₺${Number(p.sellPrice || 0).toFixed(0)}</span>
+                <div class="text-right text-xs font-bold">${priceLine(p)}</div>
             </div>
             ${p.description ? `<p class="text-xs text-slate-300 mt-2">${p.description}</p>` : ''}
             ${orderBoxHtml}
@@ -627,6 +717,7 @@ async function orderFromModal(prodId) {
     const custObj = customers.find(c => c.id === custId);
     const platform = document.getElementById('modalOrderPlatform')?.value || "Elden";
     const price = parseFloat(document.getElementById('modalOrderPrice')?.value) || Number(p.sellPrice || 0);
+    const packSz = parseInt(document.getElementById('modalOrderPack')?.value, 10) || packOptionsOf(p)[0].size;
     const now = new Date();
 
     await db.collection('guven3d_siparisler').add({
@@ -639,7 +730,10 @@ async function orderFromModal(prodId) {
         customerName: custObj ? custObj.name : "Elden / Kayıtsız",
         platform: platform,
         commissionRate: platform === 'Dolap' ? dolapCommissionRate : 0,
-        cost: Number(p.costProfile || 0),
+        dolapKargo: platform === 'Dolap' ? dolapKargoRate : 0,
+        dolapKoli: platform === 'Dolap' ? dolapKoliRate : 0,
+        cost: Number((pieceCostOf(p) * packSz).toFixed(2)),
+        packSize: packSz,
         sellPrice: price,
         status: "Beklemede"
     });
@@ -651,19 +745,19 @@ async function orderFromModal(prodId) {
 }
 
 // ÜRETİM
-async function produceProductUnit(prodId) {
+async function produceProductUnit(prodId, qty = 1) {
     const p = catalog.find(x => x.id === prodId);
     if (!p) return;
     const b = Math.max(1, Number(p.batchQty) || 1);
-    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (!m || m.stock < r.weight / b) return showToast(`${m ? m.name : 'Filament'} stoğu yetersiz!`, "error"); }
-    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (!c || c.stock < r.qty / b) return showToast(`${c ? c.name : 'Malzeme'} stoğu yetersiz!`, "error"); }
+    for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (!m || m.stock < r.weight / b * qty) return showToast(`${m ? m.name : 'Filament'} stoğu yetersiz!`, "error"); }
+    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (!c || c.stock < r.qty / b * qty) return showToast(`${c ? c.name : 'Malzeme'} stoğu yetersiz!`, "error"); }
 
     for (const r of (p.reqMaterials || [])) { const m = materials.find(x => x.id === r.id); if (m) {
-            await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight / b });
-            logStock(m.id, m.name, 'kullanım', -(r.weight / b), p.name);
+            await db.collection('guven3d_filamentler').doc(m.id).update({ stock: m.stock - r.weight / b * qty });
+            logStock(m.id, m.name, 'kullanım', -(r.weight / b * qty), p.name);
         } }
-    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (c) await db.collection('guven3d_sarf').doc(c.id).update({ stock: c.stock - r.qty / b }); }
-    await db.collection('guven3d_urunler').doc(p.id).update({ stockCount: (p.stockCount || 0) + 1 });
+    for (const r of (p.reqConsumables || [])) { const c = consumables.find(x => x.id === r.id); if (c) await db.collection('guven3d_sarf').doc(c.id).update({ stock: c.stock - r.qty / b * qty }); }
+    await db.collection('guven3d_urunler').doc(p.id).update({ stockCount: (p.stockCount || 0) + qty });
     showToast("Üretildi ve stoklardan düşüldü!");
 }
 
@@ -692,10 +786,11 @@ async function updateOrderStatus(orderId, newStatus) {
 
     if (prod) {
         const current = Number(prod.stockCount) || 0;
-        if (isDone && !wasDone && current > 0) {
-            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current - 1 });
+        const pack = Math.max(1, Number(ord.packSize) || Number(prod.packSize) || 1);
+        if (isDone && !wasDone && current >= pack) {
+            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current - pack });
         } else if (!isDone && wasDone) {
-            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current + 1 });
+            await db.collection('guven3d_urunler').doc(prod.id).update({ stockCount: current + pack });
         }
     }
 
@@ -755,6 +850,7 @@ function renderOrders() {
 }
 
 function populateOrderFormSelects() {
+    setTimeout(populateNewOrderPack, 0);
     const pSel = document.getElementById('newOrderProductSelect');
     if (pSel) pSel.innerHTML = catalog.map(p => `<option value="${p.id}">${p.name} (₺${p.sellPrice})</option>`).join('');
     const cSel = document.getElementById('newOrderCustomerSelect');
@@ -996,9 +1092,13 @@ function openEditProduct(id) {
     document.getElementById('editStock').value = p.stockCount ?? 0;
     document.getElementById('editTags').value = p.tags || '';
     document.getElementById('editDesc').value = p.description || '';
+    document.getElementById('editDolapPrice').value = p.dolapPrice ?? '';
     document.getElementById('editFamily').value = p.family || p.name || '';
     document.getElementById('editColor').value = p.color || '';
     document.getElementById('editBatch').value = p.batchQty || 1;
+    document.getElementById('editPack').value = p.packSize || 1;
+    extraPacks.edit = packOptionsOf(p).slice(1).map(o => ({ ...o }));
+    renderExtraPacks('edit');
     renderEditImages();
     document.getElementById('editProductModal').classList.remove('hidden');
 }
@@ -1082,22 +1182,29 @@ async function saveEditProduct() {
     if (!name || isNaN(price)) return showToast("Ürün adı ve fiyat zorunlu!", "error");
     const stock = Math.max(0, parseInt(document.getElementById('editStock').value, 10) || 0);
     const editBatch = Math.max(1, parseInt(document.getElementById('editBatch').value, 10) || 1);
+    const packs = readPacks('edit', document.getElementById('editPack').value, price, document.getElementById('editDolapPrice').value);
+    const primary = packs[0];
     const cur = catalog.find(x => x.id === editingProductId) || {};
+    const pieceCost = unitCostFor(cur.reqMaterials, cur.reqConsumables, cur.time, editBatch);
 
     await db.collection('guven3d_urunler').doc(editingProductId).update({
         name,
+        family: document.getElementById('editFamily').value.trim() || name,
+        color: document.getElementById('editColor').value.trim(),
         category: document.getElementById('editCategory').value,
-        sellPrice: price,
+        sellPrice: primary.price,
+        dolapPrice: primary.dolapPrice,
+        packSize: primary.size,
+        packOptions: packs,
         stockCount: stock,
         tags: document.getElementById('editTags').value.trim(),
         description: document.getElementById('editDesc').value.trim(),
         batchQty: editBatch,
-        hiddenImages: editHidden.filter(u => editImages.includes(u)),
-        family: document.getElementById('editFamily').value.trim() || name,
-        color: document.getElementById('editColor').value.trim(),
-        costProfile: unitCostFor(cur.reqMaterials, cur.reqConsumables, cur.time, editBatch),
+        pieceCost,
+        costProfile: Number((pieceCost * primary.size).toFixed(4)),
         images: editImages,
         image: editImages[0] || "",
+        hiddenImages: editHidden.filter(u => editImages.includes(u)),
         imageDeleteList: editImages.filter(u => editDeleteMap[u]).map(u => ({ url: u, del: editDeleteMap[u] })),
         imageDeletes: firebase.firestore.FieldValue.delete()
     });
@@ -1193,7 +1300,8 @@ async function convertTalep(id) {
                 customerName: t.customerName || "Vitrin Müşterisi",
                 customerPhone: t.customerPhone || "",
                 platform: "Vitrin",
-                cost: prod ? Number(prod.costProfile || 0) : 0,
+                cost: prod ? Number((pieceCostOf(prod) * (Number(item.pack) || 1)).toFixed(2)) : 0,
+                packSize: Number(item.pack) || 1,
                 sellPrice: Number(item.price) || 0,
                 status: "Beklemede"
             });
@@ -1441,12 +1549,16 @@ async function saveRecipeRepair(pid) {
         materials.some(m => m.id === r.id) ? r : { id: map['mat|' + r.id] || r.id, weight: r.weight });
     const newCons = (p.reqConsumables || []).map(r =>
         consumables.some(c => c.id === r.id) ? r : { id: map['con|' + r.id] || r.id, qty: r.qty });
-    const costProfile = unitCostFor(newMats, newCons, p.time, p.batchQty || 1);
-    await db.collection('guven3d_urunler').doc(pid).update({ reqMaterials: newMats, reqConsumables: newCons, costProfile });
+    const pieceCost = unitCostFor(newMats, newCons, p.time, p.batchQty || 1);
+    const costProfile = Number((pieceCost * (p.packSize || 1)).toFixed(4));
+    await db.collection('guven3d_urunler').doc(pid).update({ reqMaterials: newMats, reqConsumables: newCons, pieceCost, costProfile });
     showToast("Reçete onarıldı!");
 }
 
 let dolapCommissionRate = 15;
+let dolapKargoRate = 0;
+let dolapKoliRate = 0;
+let vitrinFiyatModu = 'dukkan';
 
 async function saveDolapCommission(v) {
     const rate = parseFloat(v);
@@ -1571,13 +1683,17 @@ async function saveColorVariant() {
         category: src.category || '',
         stockCount: 0,
         sellPrice: price,
+        dolapPrice: 0,
         time: src.time || 0,
         images: [],
         image: '',
         reqMaterials: newMats,
         reqConsumables: cons,
         batchQty: batch,
-        costProfile: unitCostFor(newMats, cons, src.time || 0, batch),
+        pieceCost: unitCostFor(newMats, cons, src.time || 0, batch),
+        costProfile: Number((unitCostFor(newMats, cons, src.time || 0, batch) * (src.packSize || 1)).toFixed(4)),
+        packSize: src.packSize || 1,
+        packOptions: packOptionsOf(src).map(o => ({ ...o })),
         modelLink: src.modelLink || '',
         dateAdded: new Date().toISOString()
     });
@@ -1585,6 +1701,47 @@ async function saveColorVariant() {
     closeColorVariant();
     closeProductModal();
     showToast("Renk eklendi, şimdi fotoğrafını ekleyin.");
+}
+
+async function saveDolapSetting(key, v) {
+    const val = parseFloat(v);
+    if (isNaN(val) || val < 0) return showToast("Geçerli bir tutar girin!", "error");
+    await db.collection('guven3d_ayarlar').doc('genel').set({ [key]: val }, { merge: true });
+    showToast("Dolap ayarı kaydedildi!");
+}
+
+async function saveVitrinFiyatModu(v) {
+    await db.collection('guven3d_ayarlar').doc('genel').set({ vitrinFiyatModu: v }, { merge: true });
+    showToast(v === 'dolap' ? "Vitrin Dolap fiyatını gösterecek" : "Vitrin dükkan fiyatını gösterecek");
+}
+
+// Dolap fiyatı önerisi: (dükkan + kargo + koli) / (1 - komisyon)
+function suggestDolapPrice() {
+    const shop = parseFloat(document.getElementById('prodFinalPrice').value);
+    if (isNaN(shop)) return showToast("Önce dükkan fiyatını girin!", "error");
+    const v = Math.ceil((shop + dolapKargoRate + dolapKoliRate) / (1 - dolapCommissionRate / 100));
+    document.getElementById('prodDolapPrice').value = v;
+}
+
+function priceLine(p) {
+    const shop = Number(p.sellPrice || 0), dolap = Number(p.dolapPrice || 0);
+    return `<span class="${vitrinFiyatModu === 'dukkan' ? 'text-emerald-400' : 'text-slate-500'}">Dükkan ₺${shop.toFixed(0)}</span> <span class="text-slate-600">•</span> <span class="${vitrinFiyatModu === 'dolap' ? 'text-emerald-400' : 'text-slate-500'}">Dolap ${dolap ? '₺' + dolap.toFixed(0) : '—'}</span>`;
+}
+
+function syncOrderPrice(id) {
+    const p = catalog.find(x => x.id === id);
+    if (!p) return;
+    const opt = optionOf(p, document.getElementById('modalOrderPack')?.value);
+    const plat = document.getElementById('modalOrderPlatform')?.value;
+    document.getElementById('modalOrderPrice').value = plat === 'Dolap' ? opt.dolapPrice : opt.price;
+}
+
+function produceBatchPrompt(id) {
+    const p = catalog.find(x => x.id === id);
+    if (!p) return;
+    const n = parseInt(prompt(`Tablada kaç adet çıktı? (tablada ${p.batchQty || 1} parça basılıyor)`, p.batchQty || 1), 10);
+    if (!(n > 0)) return;
+    produceProductUnit(id, n);
 }
 
 async function deleteCatalogProduct(id) {
@@ -1624,7 +1781,7 @@ function updateDashboardStats() {
     const rev = orders.reduce((a, o) => a + (Number(o.sellPrice) || 0), 0);
     const cost = orders.reduce((a, o) => a + (Number(o.cost) || 0), 0);
     if (document.getElementById('statTotalRevenue')) document.getElementById('statTotalRevenue').textContent = `₺${rev.toFixed(0)}`;
-    if (document.getElementById('statTotalProfit')) document.getElementById('statTotalProfit').textContent = `₺${(rev - cost - orders.filter(o => o.platform === 'Dolap').reduce((a, o) => a + Number(o.sellPrice || 0) * (o.commissionRate ?? dolapCommissionRate) / 100, 0)).toFixed(0)}`;
+    if (document.getElementById('statTotalProfit')) document.getElementById('statTotalProfit').textContent = `₺${(rev - cost - orders.filter(o => o.platform === 'Dolap').reduce((a, o) => a + Number(o.sellPrice || 0) * (o.commissionRate ?? dolapCommissionRate) / 100 + Number(o.dolapKargo || 0) + Number(o.dolapKoli || 0), 0)).toFixed(0)}`;
     if (document.getElementById('statOrderCountSub')) document.getElementById('statOrderCountSub').textContent = `${orders.length} sipariş`;
     if (document.getElementById('statTotalFilamentGrams')) document.getElementById('statTotalFilamentGrams').textContent = `${materials.reduce((a, m) => a + (Number(m.stock) || 0), 0)}g`;
 }
@@ -1649,6 +1806,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('prodImageInput')?.addEventListener('change', handleImageUpload);
     document.getElementById('editImgInput')?.addEventListener('change', handleEditImageUpload);
     document.getElementById('btnFireSave')?.addEventListener('click', saveFire);
+    document.getElementById('newOrderProductSelect')?.addEventListener('change', populateNewOrderPack);
     ['fireMaterial', 'fireProduct'].forEach(id => document.getElementById(id)?.addEventListener('change', recomputeFireGram));
     ['fireTotalLayers', 'fireFailedLayer'].forEach(id => document.getElementById(id)?.addEventListener('input', recomputeFireGram));
     document.getElementById('fireGram')?.addEventListener('input', updateFireCostHint);
@@ -1658,10 +1816,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById('prodPrintTime')?.addEventListener('input', calculateCurrentRecipeCost);
     document.getElementById('prodBatchQty')?.addEventListener('input', calculateCurrentRecipeCost);
+    document.getElementById('prodPackSize')?.addEventListener('input', calculateCurrentRecipeCost);
     document.getElementById('prodPrintTimeMin')?.addEventListener('input', calculateCurrentRecipeCost);
-    document.getElementById('calcPrice2xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * 2); });
-    document.getElementById('calcPrice3xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * 3); });
-    document.getElementById('calcPrice4xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * 4); });
+    document.getElementById('calcPrice2xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * packSzNow() * 2); });
+    document.getElementById('calcPrice3xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * packSzNow() * 3); });
+    document.getElementById('calcPrice4xBtn')?.addEventListener('click', () => { document.getElementById('prodFinalPrice').value = Math.ceil(calculateCurrentRecipeCost() * packSzNow() * 4); });
 
     document.getElementById('createOrderBtn')?.addEventListener('click', async () => {
         const p = catalog.find(x => x.id === document.getElementById('newOrderProductSelect').value);
@@ -1669,6 +1828,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const custId = document.getElementById('newOrderCustomerSelect').value;
         const custObj = customers.find(c => c.id === custId);
         const inpPrice = parseFloat(document.getElementById('newOrderPriceInput').value);
+        const psz = parseInt(document.getElementById('newOrderPackSelect')?.value, 10) || packOptionsOf(p)[0].size;
+        const optNew = optionOf(p, psz);
+        const platNew = document.getElementById('newOrderPlatformSelect').value;
         const now = new Date();
         await db.collection('guven3d_siparisler').add({
             date: now.toISOString(),
@@ -1680,8 +1842,11 @@ document.addEventListener("DOMContentLoaded", () => {
             customerName: custObj ? custObj.name : "Elden / Kayıtsız",
             platform: document.getElementById('newOrderPlatformSelect').value,
             commissionRate: document.getElementById('newOrderPlatformSelect').value === 'Dolap' ? dolapCommissionRate : 0,
-            cost: Number(p.costProfile || 0),
-            sellPrice: !isNaN(inpPrice) ? inpPrice : Number(p.sellPrice || 0),
+            dolapKargo: document.getElementById('newOrderPlatformSelect').value === 'Dolap' ? dolapKargoRate : 0,
+            dolapKoli: document.getElementById('newOrderPlatformSelect').value === 'Dolap' ? dolapKoliRate : 0,
+            cost: Number((pieceCostOf(p) * psz).toFixed(2)),
+            packSize: psz,
+            sellPrice: !isNaN(inpPrice) ? inpPrice : Number(platNew === 'Dolap' ? optNew.dolapPrice : optNew.price),
             status: "Beklemede"
         });
         showToast("Sipariş Beklemede listesine eklendi!");
